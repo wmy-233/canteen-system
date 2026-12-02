@@ -79,6 +79,10 @@
         <if test="deliveryStatus != null">
             AND o.delivery_status = #{deliveryStatus}
         </if>
+        <!-- 抢单大厅只展示仍有效的待分配单：已取消(status=2)的配送单不再出现 -->
+        <if test="deliveryStatus != null and deliveryStatus == 0">
+            AND o.status = 0
+        </if>
         ORDER BY o.create_time ASC
     </select>
 
