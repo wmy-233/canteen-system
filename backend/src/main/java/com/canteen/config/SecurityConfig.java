@@ -51,9 +51,9 @@ public class SecurityConfig {
                 // 登录注册与健康检查放行（含商家入驻注册）；食堂列表是入驻表单的公开只读基础数据
                 .antMatchers("/api/user/login", "/api/user/register", "/api/user/register-merchant",
                         "/api/canteen/list", "/api/health").permitAll()
-                // knife4j / OpenAPI 接口文档放行
+                // knife4j / OpenAPI 接口文档与菜品图片等静态资源放行（App 端 Coil 加载图片不带 JWT）
                 .antMatchers("/doc.html", "/webjars/**", "/v3/api-docs/**",
-                        "/swagger-ui/**", "/swagger-resources/**", "/favicon.ico").permitAll()
+                        "/swagger-ui/**", "/swagger-resources/**", "/favicon.ico", "/img/**").permitAll()
                 // 管理端仅 ADMIN，商家端仅 MERCHANT
                 .antMatchers("/api/admin/**").hasRole("ADMIN")
                 .antMatchers("/api/merchant/**").hasRole("MERCHANT")

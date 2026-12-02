@@ -12,9 +12,11 @@
     </insert>
 
     <select id="selectByOrderId" resultType="com.canteen.entity.OrderItem">
-        SELECT id, order_id, dish_id, dish_name, price, quantity, limited
-        FROM order_item
-        WHERE order_id = #{orderId}
+        SELECT oi.id, oi.order_id, oi.dish_id, oi.dish_name, oi.price, oi.quantity, oi.limited,
+               d.image AS image
+        FROM order_item oi
+        LEFT JOIN dish d ON d.id = oi.dish_id
+        WHERE oi.order_id = #{orderId}
     </select>
 
 </mapper>
