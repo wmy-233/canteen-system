@@ -405,6 +405,7 @@ public class OrderServiceImpl implements OrderService {
         vo.setId(item.getId());
         vo.setDishId(item.getDishId());
         vo.setDishName(item.getDishName());
+        vo.setImage(item.getImage());
         vo.setPrice(item.getPrice());
         vo.setQuantity(item.getQuantity());
         vo.setSubtotal(item.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));

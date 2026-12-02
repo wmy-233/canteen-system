@@ -16,6 +16,9 @@ public class OrderItemVO {
 
     private String dishName;
 
+    /** 菜品图片（从 dish 表关联查询，用于订单列表/详情缩略图） */
+    private String image;
+
     private BigDecimal price;
 
     private Integer quantity;
