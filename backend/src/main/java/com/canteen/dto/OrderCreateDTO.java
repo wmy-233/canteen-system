@@ -15,10 +15,10 @@ import java.util.List;
 @Data
 public class OrderCreateDTO {
 
-    /** 0自取 1配送（骑手单） */
+    /** 0自取 1配送（骑手单） 2堂食 */
     @NotNull(message = "就餐方式不能为空")
     @Min(value = 0, message = "就餐方式非法")
-    @Max(value = 1, message = "就餐方式非法")
+    @Max(value = 2, message = "就餐方式非法")
     private Integer deliveryType;
 
     /** 用户领券记录ID（可不传，不传时按门槛自动选择可用券中最高面额） */

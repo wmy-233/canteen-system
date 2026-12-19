@@ -2,14 +2,19 @@ package com.canteen.controller;
 
 import com.canteen.aspect.OpLog;
 import com.canteen.common.PageResult;
+import com.canteen.common.BizException;
 import com.canteen.common.Result;
+import com.canteen.common.SecurityUtil;
 import com.canteen.dto.OrderCreateDTO;
 import com.canteen.service.OrderService;
+import com.canteen.service.RedisSupport;
 import com.canteen.vo.OrderCreateVO;
 import com.canteen.vo.OrderVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+
+import javax.validation.Valid;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,18 +36,27 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orderService;
+    private final RedisSupport redisSupport;
 
     @Operation(summary = "下单（同一档口单一事务；未传券自动匹配最高可用，配送单可选 deliveryType=1）")
     @OpLog(module = "订单", action = "下单")
     @PostMapping
     public Result<OrderCreateVO> create(@Validated @RequestBody OrderCreateDTO dto) {
+        Long userId = SecurityUtil.getUserId();
+        if (!redisSupport.tryAcquire("order:create:" + userId, 20, 60)) {
+            throw new BizException("下单过于频繁，请稍后再试");
+        }
         return Result.success(orderService.create(dto));
     }
 
     @Operation(summary = "跨档口批量下单：一个事务创建全部子单，任一失败全部回滚")
     @OpLog(module = "订单", action = "批量下单")
     @PostMapping("/batch")
-    public Result<List<OrderCreateVO>> batch(@Validated @RequestBody List<OrderCreateDTO> dtos) {
+    public Result<List<OrderCreateVO>> batch(@Valid @RequestBody List<@Valid OrderCreateDTO> dtos) {
+        Long userId = SecurityUtil.getUserId();
+        if (!redisSupport.tryAcquire("order:batch:" + userId, 10, 60)) {
+            throw new BizException("批量下单过于频繁，请稍后再试");
+        }
         return Result.success(orderService.createBatch(dtos));
     }
 
