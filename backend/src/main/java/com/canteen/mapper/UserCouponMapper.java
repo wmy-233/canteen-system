@@ -16,6 +16,9 @@ public interface UserCouponMapper {
     /** 是否已领过（属人限量） */
     int countOwned(@Param("userId") Long userId, @Param("couponId") Long couponId);
 
+    /** 本人已领过的全部券ID（可领取列表据此过滤，已领的不再显示“立即领取”） */
+    List<Long> selectOwnedIds(@Param("userId") Long userId);
+
     UserCoupon selectById(@Param("id") Long id);
 
     /** 本人未使用的某券记录ID（下单核销用） */

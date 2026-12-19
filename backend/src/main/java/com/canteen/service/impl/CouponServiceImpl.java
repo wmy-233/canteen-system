@@ -29,7 +29,15 @@ public class CouponServiceImpl implements CouponService {
 
     @Override
     public List<CouponVO> issuing() {
-        return couponMapper.selectIssuing();
+        List<CouponVO> list = couponMapper.selectIssuing();
+        if (list == null || list.isEmpty()) {
+            return list;
+        }
+        // 已领过（含已使用）的券不再出现在「限时领券」，避免“立即领取 → 该券已领取过”
+        java.util.Set<Long> owned = new java.util.HashSet<>(
+                userCouponMapper.selectOwnedIds(SecurityUtil.getUserId()));
+        list.removeIf(c -> c.getId() != null && owned.contains(c.getId()));
+        return list;
     }
 
     @Override

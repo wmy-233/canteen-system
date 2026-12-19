@@ -41,8 +41,9 @@ async function load() {
   loading.value = true
   try {
     const res = await stallList(tab.value === 'all' ? {} : { status: Number(tab.value) })
-    // 管理端 tab=全部时也会包含待审核，这里把两种数据都放到一个列表由 tag 区分
-    stalls.value = res.data || []
+    const list = res.data || []
+    // 「已审核」只展示营业中/停业的档口，把仍待审核的剔除，避免待审核单混进来
+    stalls.value = tab.value === 'all' ? list.filter(s => s.status !== 2) : list
   } finally {
     loading.value = false
   }

@@ -8,6 +8,11 @@
         WHERE user_id = #{userId} AND coupon_id = #{couponId}
     </select>
 
+    <select id="selectOwnedIds" resultType="long">
+        SELECT DISTINCT coupon_id FROM user_coupon
+        WHERE user_id = #{userId}
+    </select>
+
     <select id="selectById" resultType="com.canteen.entity.UserCoupon">
         SELECT id, user_id, coupon_id, used, create_time
         FROM user_coupon
