@@ -7,9 +7,11 @@ import com.canteen.dto.RiderSaveDTO;
 import com.canteen.dto.RiderUpdateDTO;
 import com.canteen.entity.OrderInfo;
 import com.canteen.entity.Rider;
+import com.canteen.entity.Stall;
 import com.canteen.entity.User;
 import com.canteen.mapper.OrderInfoMapper;
 import com.canteen.mapper.RiderMapper;
+import com.canteen.mapper.StallMapper;
 import com.canteen.mapper.RoleMapper;
 import com.canteen.mapper.UserMapper;
 import com.canteen.mapper.WalletRecordMapper;
@@ -41,6 +43,7 @@ public class RiderServiceImpl implements RiderService {
     private final UserMapper userMapper;
     private final RoleMapper roleMapper;
     private final OrderInfoMapper orderInfoMapper;
+    private final StallMapper stallMapper;
     private final PasswordEncoder passwordEncoder;
     private final com.canteen.common.MessageSender messageSender;
     private final RedisSupport redisSupport;
@@ -141,6 +144,9 @@ public class RiderServiceImpl implements RiderService {
                 "订单 " + order.getOrderNo() + " 已安排校园配送员「" + rider.getName() + "」配送"
                         + (rider.getPhone() != null ? "，联系方式 " + rider.getPhone() : ""),
                 com.canteen.common.MessageSender.TYPE_DELIVERY);
+        notifyMerchant(order, "配送员已接单 🛵",
+                "订单 " + order.getOrderNo() + " 已安排配送员「" + rider.getName() + "」，请保持出餐状态",
+                com.canteen.common.MessageSender.TYPE_DELIVERY);
         log.info("配送单指派: orderId={}, riderId={}", dto.getOrderId(), dto.getRiderId());
     }
 
@@ -157,6 +163,9 @@ public class RiderServiceImpl implements RiderService {
         // 站内消息：通知学生已送达
         messageSender.send(order.getUserId(), "配送已完成 🎉",
                 "订单 " + order.getOrderNo() + " 已送达，祝用餐愉快！如遇问题可对该订单发起投诉",
+                com.canteen.common.MessageSender.TYPE_DELIVERY);
+        notifyMerchant(order, "配送已完成 🎉",
+                "订单 " + order.getOrderNo() + " 已送达学生，本单流转结束",
                 com.canteen.common.MessageSender.TYPE_DELIVERY);
         log.info("配送送达: orderId={}", orderId);
     }
@@ -201,6 +210,12 @@ public class RiderServiceImpl implements RiderService {
                     "订单 " + order.getOrderNo() + " 已被校园配送员「" + rider.getName() + "」接单，正在为你配送"
                             + (rider.getPhone() != null ? "，联系方式 " + rider.getPhone() : ""),
                     com.canteen.common.MessageSender.TYPE_DELIVERY);
+            messageSender.send(rider.getUserId(), "接单成功 🛵",
+                    "你已接下订单 " + order.getOrderNo() + "，请到「我的跑腿单」查看并按时送达",
+                    com.canteen.common.MessageSender.TYPE_DELIVERY);
+            notifyMerchant(order, "配送员已接单 🛵",
+                    "订单 " + order.getOrderNo() + " 已被校园配送员「" + rider.getName() + "」接走，请留意出餐",
+                    com.canteen.common.MessageSender.TYPE_DELIVERY);
             log.info("校园配送员接单成功: orderId={}, riderId={}", orderId, riderId);
             return null;
         });
@@ -220,15 +235,36 @@ public class RiderServiceImpl implements RiderService {
         }
         int rows = orderInfoMapper.markDelivered(orderId);
         if (rows == 0) {
+            if (order.getMerchantStatus() != null && order.getMerchantStatus() < 2) {
+                throw new BizException("商家尚未出餐，请等档口点「出餐完成」后再送达");
+            }
             throw new BizException("仅配送中的订单可标记送达");
         }
         // 担保交易结算（管理员/骑手端统一口径）
         settleDeliveryFee(order, riderId);
+        Rider rider = riderMapper.selectById(riderId);
+        if (rider != null) {
+            messageSender.send(rider.getUserId(), "配送完成，跑腿费已结算 💰",
+                    "订单 " + order.getOrderNo() + " 已送达，跑腿费已转入你的校园钱包",
+                    com.canteen.common.MessageSender.TYPE_DELIVERY);
+        }
         messageSender.send(order.getUserId(), "配送已完成 🎉",
                 "订单 " + order.getOrderNo() + " 已送达，祝用餐愉快！如遇问题可对该订单发起投诉",
                 com.canteen.common.MessageSender.TYPE_DELIVERY);
+        notifyMerchant(order, "配送已完成 🎉",
+                "订单 " + order.getOrderNo() + " 已由校园配送员送达学生，本单流转结束",
+                com.canteen.common.MessageSender.TYPE_DELIVERY);
         log.info("校园配送员完成配送: orderId={}, riderId={}, 跑腿费结算={}",
                 orderId, riderId, order.getDeliveryFee());
+    }
+
+    /** 同一配送事件同步给档口商家，避免商家看板/消息中心看不到骑手动态 */
+    private void notifyMerchant(OrderInfo order, String title, String content, int type) {
+        if (order == null || order.getStallId() == null) return;
+        Stall stall = stallMapper.selectById(order.getStallId());
+        if (stall != null && stall.getMerchantUserId() != null) {
+            messageSender.send(stall.getMerchantUserId(), title, content, type);
+        }
     }
 
     /** 跑腿费结算：仅送达成功后调用；按 riderId 查档案，管理员派单与骑手自主送达共用 */

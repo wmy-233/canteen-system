@@ -63,6 +63,19 @@
           AND create_time &gt;= CURDATE()
     </select>
 
+    <select id="selectTodayByStalls" resultType="map">
+        SELECT IFNULL(SUM(CASE WHEN status != 2 THEN pay_amount ELSE 0 END), 0) AS turnover,
+               COUNT(*) AS orderCount,
+               IFNULL(SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END), 0) AS doneCount,
+               IFNULL(SUM(CASE WHEN status = 2 THEN 1 ELSE 0 END), 0) AS cancelCount
+        FROM order_info
+        WHERE create_time &gt;= CURDATE()
+          AND stall_id IN
+        <foreach collection="stallIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
     <select id="selectStallRanking" resultType="com.canteen.vo.StallStatVO">
         SELECT s.id AS stallId, s.name AS stallName,
                IFNULL(SUM(o.pay_amount), 0) AS gmv,

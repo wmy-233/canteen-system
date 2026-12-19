@@ -43,7 +43,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MESSAGE_ICON, MESSAGE_TYPE, messagePage, messageRead, messageReadAll, messageUnreadCount } from '../../api/message'
 
@@ -86,7 +86,15 @@ async function readAll() {
   load()
 }
 
-onMounted(load)
+// 消息中心打开期间也自动刷新，骑手/商家/学生的最新通知不用退出再进
+let msgTimer = null
+onMounted(() => {
+  load()
+  msgTimer = setInterval(() => load(), 15000)
+})
+onBeforeUnmount(() => {
+  if (msgTimer) clearInterval(msgTimer)
+})
 </script>
 
 <style scoped>

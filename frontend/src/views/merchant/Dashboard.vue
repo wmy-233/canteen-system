@@ -23,7 +23,7 @@
     <!-- 指标 -->
     <div class="kpi-cards">
       <div class="kpi"><div class="kv">¥{{ fmt(todayTurnover) }}</div><div class="kl">今日营业额</div></div>
-      <div class="kpi"><div class="kv">{{ todayOrders.length }}</div><div class="kl">今日订单</div></div>
+      <div class="kpi"><div class="kv">{{ today?.orderCount ?? 0 }}</div><div class="kl">今日订单</div></div>
       <div class="kpi"><div class="kv">{{ countDone }}</div><div class="kl">今日已完成</div></div>
       <div class="kpi"><div class="kv">{{ countCancel }}</div><div class="kl">今日取消</div></div>
     </div>
@@ -75,7 +75,7 @@
 import * as echarts from 'echarts'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ORDER_STATUS } from '../../api/order'
-import { orderPage, statsTrend, stallMine } from '../../api/merchant'
+import { orderPage, statsToday, statsTrend, stallMine } from '../../api/merchant'
 import { useUserStore } from '../../stores/user'
 
 const fmt = (v) => Number(v ?? 0).toFixed(2)
@@ -88,35 +88,32 @@ void greeting
 
 const stallName = ref('我的档口')
 const pending = ref([])
-const todayOrders = ref([])
+const today = ref(null)
 const loading = ref(false)
 const trendEl = ref(null)
 let trendChart = null
+let dashboardTimer = null
 
-const countDone = computed(() => todayOrders.value.filter(o => o.status === 1).length)
-const countCancel = computed(() => todayOrders.value.filter(o => o.status === 2).length)
-const todayTurnover = computed(() =>
-  todayOrders.value.filter(o => o.status !== 2).reduce((s, o) => s + Number(o.payAmount), 0)
-)
+const countDone = computed(() => today.value?.doneCount ?? 0)
+const countCancel = computed(() => today.value?.cancelCount ?? 0)
+const todayTurnover = computed(() => Number(today.value?.turnover ?? 0))
 const pendingPct = computed(() => Math.min(100, pending.value.length * 12.5))
 const ringColor = 'rgba(169,132,103,0.85)'
 
-const recent = computed(() => todayOrders.value.slice(0, 6))
+const recent = computed(() => today.value?.recent || [])
 const statusType = (s) => ({ 0: 'warning', 1: 'success', 2: 'info' }[s] || 'info')
 
-async function load() {
-  loading.value = true
+async function load(silent = false) {
+  if (!silent) loading.value = true
   try {
-    const d = new Date()
-    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    const [stall, p0, all] = await Promise.all([
+    const [stall, p0, t] = await Promise.all([
       stallMine(),
       orderPage({ status: 0, pageNum: 1, pageSize: 50 }),
-      orderPage({ pageNum: 1, pageSize: 50 })
+      statsToday()
     ])
     stallName.value = stall.data?.[0]?.name || '我的档口'
     pending.value = p0.data?.list || []
-    todayOrders.value = (all.data?.list || []).filter(o => (o.createTime || '').slice(0, 10) === today)
+    today.value = t.data
   } finally {
     loading.value = false
   }
@@ -163,10 +160,13 @@ onMounted(async () => {
   trendChart = echarts.init(trendEl.value)
   await Promise.all([load(), loadTrend()])
   window.addEventListener('resize', onResize)
+  // 今日数据/待处理单自动刷新，学生下单或骑手送达后首页不用手动刷新
+  dashboardTimer = setInterval(() => load(true), 15000)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   trendChart?.dispose()
+  if (dashboardTimer) clearInterval(dashboardTimer)
 })
 </script>
 

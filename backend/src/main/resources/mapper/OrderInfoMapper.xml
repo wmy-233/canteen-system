@@ -17,6 +17,7 @@
             o.delivery_fee,
             o.pickup_code,
             o.status,
+            o.merchant_status,
             o.delivery_type,
             o.rider_id,
             r.name AS rider_name,
@@ -32,15 +33,15 @@
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO order_info
             (order_no, user_id, stall_id, total_amount, discount_amount, pay_amount, delivery_fee,
-             user_coupon_id, batch_no, pickup_code, pickup_date, status, delivery_type, rider_id, delivery_status, delivery_location)
+             user_coupon_id, batch_no, pickup_code, pickup_date, status, merchant_status, delivery_type, rider_id, delivery_status, delivery_location)
         VALUES
             (#{orderNo}, #{userId}, #{stallId}, #{totalAmount}, #{discountAmount}, #{payAmount}, #{deliveryFee},
-             #{userCouponId}, #{batchNo}, #{pickupCode}, #{pickupDate}, #{status}, #{deliveryType}, #{riderId}, #{deliveryStatus}, #{deliveryLocation})
+             #{userCouponId}, #{batchNo}, #{pickupCode}, #{pickupDate}, #{status}, #{merchantStatus}, #{deliveryType}, #{riderId}, #{deliveryStatus}, #{deliveryLocation})
     </insert>
 
     <select id="selectById" resultType="com.canteen.entity.OrderInfo">
         SELECT id, order_no, user_id, stall_id, total_amount, discount_amount, pay_amount, delivery_fee,
-               user_coupon_id, batch_no, pickup_code, pickup_date, status, delivery_type, rider_id, delivery_status, delivery_location,
+               user_coupon_id, batch_no, pickup_code, pickup_date, status, merchant_status, delivery_type, rider_id, delivery_status, delivery_location,
                create_time, update_time
         FROM order_info
         WHERE id = #{id}
@@ -73,9 +74,21 @@
         WHERE o.id = #{id}
     </select>
 
+    <select id="selectRecentByStallIds" resultType="com.canteen.vo.OrderVO">
+        <include refid="orderVoSelect"/>
+        WHERE o.stall_id IN
+        <foreach collection="stallIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY o.create_time DESC, o.id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="selectPageDelivery" resultType="com.canteen.vo.OrderVO">
         <include refid="orderVoSelect"/>
         WHERE o.delivery_type = 1 AND o.status = 0
+          <!-- 商家接单后（含已出餐）骑手即可抢单；未接单的单看不到 -->
+          AND o.merchant_status >= 1
         <if test="deliveryStatus != null">
             AND o.delivery_status = #{deliveryStatus}
         </if>
@@ -91,7 +104,7 @@
         FROM order_info
         WHERE stall_id = #{stallId}
           AND DATE(create_time) = CURDATE()
-          AND delivery_type = 0
+          AND delivery_type IN (0, 2)
     </select>
 
     <!-- 状态机条件流转：影响行数=0 即非法跳转 -->
@@ -101,18 +114,32 @@
         WHERE id = #{id} AND status = #{oldStatus}
     </update>
 
-    <!-- 指派骑手：仅"未分配"可指派 -->
+    <!-- 商家接单：仅待接单的配送单；出餐前骑手看不到该单 -->
+    <update id="acceptByMerchant">
+        UPDATE order_info
+        SET merchant_status = 1
+        WHERE id = #{id} AND delivery_type = 1 AND status = 0 AND merchant_status = 0
+    </update>
+
+    <!-- 商家出餐：仅已接单的配送单；完成后骑手才可抢 -->
+    <update id="readyByMerchant">
+        UPDATE order_info
+        SET merchant_status = 2
+        WHERE id = #{id} AND delivery_type = 1 AND status = 0 AND merchant_status = 1
+    </update>
+
+    <!-- 指派骑手：仅"未分配且商家已接单"可指派；出餐在送达前完成即可 -->
     <update id="assignRider">
         UPDATE order_info
         SET rider_id = #{riderId}, delivery_status = 1
-        WHERE id = #{id} AND delivery_status = 0 AND status = 0
+        WHERE id = #{id} AND delivery_status = 0 AND status = 0 AND merchant_status &gt;= 1
     </update>
 
-    <!-- 标记送达：仅"配送中"可送达，同时订单进入已完成（解锁评价） -->
+    <!-- 标记送达：仅"配送中且商家已出餐"可送达，同时订单进入已完成 -->
     <update id="markDelivered">
         UPDATE order_info
         SET delivery_status = 2, status = 1
-        WHERE id = #{id} AND delivery_status = 1 AND status = 0
+        WHERE id = #{id} AND delivery_status = 1 AND status = 0 AND merchant_status = 2
     </update>
 
     <!-- 投诉成立退款：置为已退款，未送达配送单同步置为 3已取消并清空骑手，防止重复退款/重复指派/残留在骑手列表 -->

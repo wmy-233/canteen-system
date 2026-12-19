@@ -71,10 +71,14 @@ docker exec canteen-mysql mysql -uroot -p123456 -e "SELECT 1"             # 1
 docker exec -i canteen-mysql mysql -uroot -p123456 canteen < sql/patch_message_complaint.sql
 docker exec -i canteen-mysql mysql -uroot -p123456 canteen < sql/patch_rider.sql
 docker exec -i canteen-mysql mysql -uroot -p123456 canteen < sql/patch_enhancements.sql
+docker exec -i canteen-mysql mysql -uroot -p123456 canteen < sql/patch_merchant_accept.sql
+docker exec -i canteen-mysql mysql -uroot -p123456 canteen < sql/patch_local_specialty_dishes.sql
 ```
 
-补丁完成后共 **20 张表**：新增 `rider`（校园配送员）、`sys_message`（站内消息）、`complaint`（投诉工单）、`sys_operation_log`（操作日志），并给 `order_info` 增加配送四列（`delivery_type` / `rider_id` / `delivery_status` / `delivery_location`）。
-`patch_enhancements.sql` 可重复执行；`patch_message_complaint.sql` 可重复执行；`patch_rider.sql` 一次性。
+补丁完成后共 **20 张表**：新增 `rider`（校园配送员）、`sys_message`（站内消息）、`complaint`（投诉工单）、`sys_operation_log`（操作日志），并给 `order_info` 增加配送四列（`delivery_type` / `rider_id` / `delivery_status` / `delivery_location`）与商家备餐状态列 `merchant_status`（0待接单 / 1备餐中 / 2已出餐待抢单）。
+`patch_enhancements.sql`、`patch_merchant_accept.sql`、`patch_local_specialty_dishes.sql`、`patch_message_complaint.sql` 均可重复执行；`patch_rider.sql` 一次性。
+
+配送单流转：**学生下单 → 商家接单 → 商家出餐 → 骑手抢单 → 送达**；只有商家点「出餐完成」后，订单才会出现在跑腿大厅。`patch_local_specialty_dishes.sql` 把 6 道地方菜品归入「地方特色」分类，否则该筛选为空。
 
 菜品图片（可选）：执行 `scripts/dish_images.sql` 给 19 道菜补本地图片路径。
 

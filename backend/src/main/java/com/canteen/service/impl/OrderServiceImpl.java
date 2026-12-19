@@ -6,11 +6,13 @@ import com.canteen.common.SecurityUtil;
 import com.canteen.dto.OrderCreateDTO;
 import com.canteen.entity.Dish;
 import com.canteen.entity.OrderInfo;
+import com.canteen.entity.Rider;
 import com.canteen.entity.Stall;
 import com.canteen.mapper.CouponMapper;
 import com.canteen.mapper.DishMapper;
 import com.canteen.mapper.OrderInfoMapper;
 import com.canteen.mapper.OrderItemMapper;
+import com.canteen.mapper.RiderMapper;
 import com.canteen.mapper.StallMapper;
 import com.canteen.mapper.UserCouponMapper;
 import com.canteen.service.OrderService;
@@ -61,6 +63,7 @@ public class OrderServiceImpl implements OrderService {
     private final StallMapper stallMapper;
     private final OrderInfoMapper orderInfoMapper;
     private final OrderItemMapper orderItemMapper;
+    private final RiderMapper riderMapper;
     private final CouponMapper couponMapper;
     private final UserCouponMapper userCouponMapper;
     private final OrderTxService orderTxService;
@@ -338,6 +341,56 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public void acceptDelivery(Long merchantUserId, Long orderId) {
+        OrderInfo order = requireMerchantOrder(merchantUserId, orderId);
+        if (order.getDeliveryType() == null || order.getDeliveryType() != 1) {
+            throw new BizException("仅配送单需要商家接单");
+        }
+        if (orderInfoMapper.acceptByMerchant(orderId) == 0) {
+            throw new BizException("订单状态已变化，接单失败");
+        }
+        messageSender.send(order.getUserId(), "商家已接单，配送员可抢单 🍳",
+                "订单 " + order.getOrderNo() + " 已被档口接单，配送员现在可以抢单；商家出餐后即可送达",
+                com.canteen.common.MessageSender.TYPE_ORDER);
+        log.info("商家接单: orderId={}, operator={}", orderId, merchantUserId);
+    }
+
+    @Override
+    public void readyDelivery(Long merchantUserId, Long orderId) {
+        OrderInfo order = requireMerchantOrder(merchantUserId, orderId);
+        if (order.getDeliveryType() == null || order.getDeliveryType() != 1) {
+            throw new BizException("仅配送单需要商家出餐");
+        }
+        if (orderInfoMapper.readyByMerchant(orderId) == 0) {
+            throw new BizException("请先接单再出餐，或订单状态已变化");
+        }
+        messageSender.send(order.getUserId(), "商家已出餐，等待送达 🛵",
+                "订单 " + order.getOrderNo() + " 商家已出餐，配送员取餐后即可送达你填写的地点",
+                com.canteen.common.MessageSender.TYPE_ORDER);
+        if (order.getRiderId() != null) {
+            Rider rider = riderMapper.selectById(order.getRiderId());
+            if (rider != null) {
+                messageSender.send(rider.getUserId(), "商家已出餐，可以取餐送达 🛵",
+                        "订单 " + order.getOrderNo() + " 商家已出餐，请到档口取餐后点「标记送达」",
+                        com.canteen.common.MessageSender.TYPE_DELIVERY);
+            }
+        }
+        log.info("商家出餐: orderId={}, operator={}", orderId, merchantUserId);
+    }
+
+    /** 商家侧通用归属校验：订单必须属于该商家的档口 */
+    private OrderInfo requireMerchantOrder(Long merchantUserId, Long orderId) {
+        OrderInfo order = orderInfoMapper.selectById(orderId);
+        if (order == null) throw new BizException("订单不存在");
+        Stall stall = stallMapper.selectById(order.getStallId());
+        if (stall == null || !stall.getMerchantUserId().equals(merchantUserId)) {
+            log.warn("商家越权操作被拦截: orderId={}, operator={}", orderId, merchantUserId);
+            throw new BizException("只能操作本档口订单");
+        }
+        return order;
+    }
+
+    @Override
     public void verify(Long merchantUserId, Long orderId) {
         verify(merchantUserId, orderId, null);
     }
@@ -371,8 +424,18 @@ public class OrderServiceImpl implements OrderService {
                 order.getPickupCode(), merchantUserId, scanPayload != null);
     }
 
-    /** 服务端校验二维码载荷：CANTEEN|订单号|取餐码|过期时间戳（允许 60 秒时钟偏差） */
+    /**
+     * 服务端校验：既接受学生端二维码完整载荷，也接受商家手输的 4 位取餐码。
+     * 完整载荷格式：CANTEEN|订单号|取餐码|过期时间戳（允许 60 秒时钟偏差）
+     */
     private void validateScanPayload(OrderInfo order, String payload) {
+        // 扫码枪/手工直接输入取餐码：只要与本单一致即可出餐
+        if (!payload.contains("|")) {
+            if (!payload.equalsIgnoreCase(order.getPickupCode())) {
+                throw new BizException("取餐码与本单不匹配");
+            }
+            return;
+        }
         String[] parts = payload.split("\\|", -1);
         if (parts.length != 4 || !"CANTEEN".equals(parts[0])) {
             throw new BizException("二维码格式不正确");

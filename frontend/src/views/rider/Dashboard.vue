@@ -44,7 +44,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { riderGrab, riderMe, riderPending } from '../../api/rider'
 
@@ -54,8 +54,8 @@ const loading = ref(false)
 const grabbing = ref(null)
 const fmt = v => Number(v ?? 0).toFixed(2)
 
-async function load() {
-  loading.value = true
+async function load(silent = false) {
+  if (!silent) loading.value = true
   try {
     const [p, m] = await Promise.all([riderPending(), riderMe()])
     pending.value = p.data || []
@@ -83,7 +83,13 @@ async function grab(o) {
   }
 }
 
-onMounted(load)
+// 商家出餐后自动出现在抢单大厅，不用一直点刷新
+let pollTimer = null
+onMounted(() => {
+  load()
+  pollTimer = setInterval(() => load(true), 10000)
+})
+onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
 </script>
 
 <style scoped>

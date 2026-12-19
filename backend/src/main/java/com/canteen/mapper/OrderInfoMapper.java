@@ -26,6 +26,9 @@ public interface OrderInfoMapper {
     /** 单条 VO（详情页，带 user/stall/rider 信息） */
     OrderVO selectVoById(@Param("id") Long id);
 
+    /** 商家首页：本档口最近 N 单（按创建时间倒序） */
+    List<OrderVO> selectRecentByStallIds(@Param("stallIds") List<Long> stallIds, @Param("limit") Integer limit);
+
     /** 管理端骑手侧：按配送状态查配送单（0待分配 / 1配送中 / null 全部） */
     List<OrderVO> selectPageDelivery(@Param("deliveryStatus") Integer deliveryStatus);
 
@@ -37,7 +40,13 @@ public interface OrderInfoMapper {
      */
     int updateStatusConditional(@Param("id") Long id, @Param("oldStatus") Integer oldStatus, @Param("newStatus") Integer newStatus);
 
-    /** 指派骑手：0未分配 -> 1配送中 */
+    /** 商家接单：仅待接单的配送单可接（merchant_status 0 -> 1） */
+    int acceptByMerchant(@Param("id") Long id);
+
+    /** 商家出餐：仅已接单的配送单可出餐（merchant_status 1 -> 2，此后骑手才可抢） */
+    int readyByMerchant(@Param("id") Long id);
+
+    /** 指派骑手：0未分配 -> 1配送中，且必须已由商家出餐 */
     int assignRider(@Param("id") Long id, @Param("riderId") Long riderId);
 
     /** 标记送达：1配送中 -> 2已送达 且订单置已完成；返回 0 即非法流转 */

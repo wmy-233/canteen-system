@@ -5,6 +5,7 @@ import com.canteen.common.SecurityUtil;
 import com.canteen.service.StatsService;
 import com.canteen.vo.DailyStatVO;
 import com.canteen.vo.DishStatVO;
+import com.canteen.vo.MerchantTodayVO;
 import com.canteen.vo.OverviewVO;
 import com.canteen.vo.StallStatVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,6 +35,12 @@ public class StatsController {
     @GetMapping("/api/merchant/stats/trend")
     public Result<List<DailyStatVO>> trend(@RequestParam(required = false, defaultValue = "7") Integer days) {
         return Result.success(statsService.trendForMerchant(SecurityUtil.getUserId(), days));
+    }
+
+    @Operation(summary = "商家端：今日营业额/订单/已完成/取消 + 最新订单")
+    @GetMapping("/api/merchant/stats/today")
+    public Result<MerchantTodayVO> today() {
+        return Result.success(statsService.todayForMerchant(SecurityUtil.getUserId()));
     }
 
     @Operation(summary = "商家端：菜品销量排行")

@@ -134,7 +134,7 @@ function handleLogout() {
   router.push('/login')
 }
 
-// ---------- 站内消息：铃铛未读角标（30s 轮询） ----------
+// ---------- 站内消息：铃铛未读角标（10s 轮询，尽量及时） ----------
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { messageUnreadCount } from '../api/message'
 
@@ -155,7 +155,7 @@ function goMessages() {
 
 onMounted(() => {
   refreshUnread()
-  msgTimer = setInterval(refreshUnread, 30000)
+  msgTimer = setInterval(refreshUnread, 10000)
 })
 onBeforeUnmount(() => { if (msgTimer) clearInterval(msgTimer) });
 </script>

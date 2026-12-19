@@ -47,6 +47,9 @@ public class OrderInfo {
     /** 0待取餐/待处理 1已完成 2已取消 */
     private Integer status;
 
+    /** 配送单商家备餐：0待接单 1已接单备餐中 2已出餐待抢单（自取/堂食恒为2） */
+    private Integer merchantStatus;
+
     /** 0自取 1配送 */
     private Integer deliveryType;
 

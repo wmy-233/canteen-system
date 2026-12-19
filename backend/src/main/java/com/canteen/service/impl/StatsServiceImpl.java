@@ -1,13 +1,19 @@
 package com.canteen.service.impl;
 
 import com.canteen.common.BizException;
+import com.canteen.entity.OrderItem;
 import com.canteen.entity.Stall;
+import com.canteen.mapper.OrderInfoMapper;
+import com.canteen.mapper.OrderItemMapper;
 import com.canteen.mapper.StatsMapper;
 import com.canteen.mapper.StallMapper;
 import com.canteen.service.DishService;
 import com.canteen.service.StatsService;
 import com.canteen.vo.DailyStatVO;
 import com.canteen.vo.DishStatVO;
+import com.canteen.vo.MerchantTodayVO;
+import com.canteen.vo.OrderItemVO;
+import com.canteen.vo.OrderVO;
 import com.canteen.vo.OverviewVO;
 import com.canteen.vo.SaleRankVO;
 import com.canteen.vo.StallStatVO;
@@ -27,6 +33,8 @@ public class StatsServiceImpl implements StatsService {
 
     private final StatsMapper statsMapper;
     private final StallMapper stallMapper;
+    private final OrderInfoMapper orderInfoMapper;
+    private final OrderItemMapper orderItemMapper;
     private final DishService dishServiceForRank;
 
     @Override
@@ -45,6 +53,39 @@ public class StatsServiceImpl implements StatsService {
             throw new BizException("您还没有档口");
         }
         return statsMapper.selectTopDishesByStalls(stallIds, validDays(days), limit(limit));
+    }
+
+    @Override
+    public MerchantTodayVO todayForMerchant(Long merchantUserId) {
+        List<Long> stallIds = ownStallIds(merchantUserId);
+        if (stallIds.isEmpty()) {
+            throw new BizException("您还没有档口");
+        }
+        Map<String, Object> today = statsMapper.selectTodayByStalls(stallIds);
+        List<OrderVO> recent = orderInfoMapper.selectRecentByStallIds(stallIds, 6);
+        for (OrderVO order : recent) {
+            order.setItems(orderItemMapper.selectByOrderId(order.getId()).stream()
+                    .map(this::toItemVo).collect(Collectors.toList()));
+        }
+        MerchantTodayVO vo = new MerchantTodayVO();
+        vo.setTurnover(toBigDecimal(today != null ? today.get("turnover") : null));
+        vo.setOrderCount(toInteger(today != null ? today.get("orderCount") : null));
+        vo.setDoneCount(toInteger(today != null ? today.get("doneCount") : null));
+        vo.setCancelCount(toInteger(today != null ? today.get("cancelCount") : null));
+        vo.setRecent(recent);
+        return vo;
+    }
+
+    private OrderItemVO toItemVo(OrderItem item) {
+        OrderItemVO vo = new OrderItemVO();
+        vo.setId(item.getId());
+        vo.setDishId(item.getDishId());
+        vo.setDishName(item.getDishName());
+        vo.setImage(item.getImage());
+        vo.setPrice(item.getPrice());
+        vo.setQuantity(item.getQuantity());
+        vo.setSubtotal(item.getPrice().multiply(java.math.BigDecimal.valueOf(item.getQuantity())));
+        return vo;
     }
 
     @Override

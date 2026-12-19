@@ -2,6 +2,7 @@ package com.canteen.service;
 
 import com.canteen.vo.DailyStatVO;
 import com.canteen.vo.DishStatVO;
+import com.canteen.vo.MerchantTodayVO;
 import com.canteen.vo.OverviewVO;
 import com.canteen.vo.StallStatVO;
 
@@ -16,6 +17,9 @@ public interface StatsService {
     List<DailyStatVO> trendForMerchant(Long merchantUserId, Integer days);
 
     List<DishStatVO> topDishesForMerchant(Long merchantUserId, Integer days, Integer limit);
+
+    /** 商家经营首页：今日聚合 + 最新订单 */
+    MerchantTodayVO todayForMerchant(Long merchantUserId);
 
     /** 管理端：全局总览 + 档口排行 + 全局每日趋势 */
     OverviewVO overview();

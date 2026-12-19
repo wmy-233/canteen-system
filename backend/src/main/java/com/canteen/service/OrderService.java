@@ -35,6 +35,12 @@ public interface OrderService {
     /** 商家端出餐看板：本档口订单队列（status null=待处理优先） */
     PageResult<OrderVO> ordersForMerchant(Long merchantUserId, Integer status, Integer pageNum, Integer pageSize);
 
+    /** 商家接单：配送单 0待接单 -> 1已接单备餐中，此时骑手仍看不到该单 */
+    void acceptDelivery(Long merchantUserId, Long orderId);
+
+    /** 商家出餐：配送单 1已接单 -> 2已出餐待抢单，之后骑手才能抢 */
+    void readyDelivery(Long merchantUserId, Long orderId);
+
     /** 商家核销：0待处理 -> 1已完成（仅自取单，配送单走管理员骑手流转） */
     void verify(Long merchantUserId, Long orderId);
 

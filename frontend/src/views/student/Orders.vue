@@ -33,6 +33,9 @@
             <span v-if="o.deliveryType === 1 && o.deliveryStatus != null" class="o-code">
               配送：{{ DELIVERY_STATUS[o.deliveryStatus] || '-' }}<template v-if="o.riderName">（配送员 {{ o.riderName }}）</template>
             </span>
+            <span v-if="o.deliveryType === 1 && o.status === 0" class="o-code">
+              商家：{{ MERCHANT_STATUS[o.merchantStatus] || '备餐中' }}
+            </span>
             <span v-if="o.deliveryType === 1" class="o-code">跑腿费 ¥{{ fmt(o.deliveryFee) }} · 📍 {{ o.deliveryLocation || '校内指定地点' }}</span>
             <span class="o-time">{{ o.createTime }}</span>
           </div>
@@ -111,7 +114,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   DELIVERY_STATUS,
@@ -122,6 +125,7 @@ import { COMPLAINT_TYPE, complaintCreate } from '../../api/complaint'
 import QRCode from 'qrcode'
 
 const ORDER_STATUS_MAP = ORDER_STATUS
+const MERCHANT_STATUS = { 0: '待商家接单', 1: '商家备餐中（骑手可抢单）', 2: '商家已出餐（可送达）' }
 
 const fmt = (v) => Number(v ?? 0).toFixed(2)
 
@@ -133,8 +137,8 @@ const pageSize = 10
 const loading = ref(false)
 const statusType = (s) => ({ 0: 'warning', 1: 'success', 2: 'info' }[s] || 'info')
 
-async function load() {
-  loading.value = true
+async function load(silent = false) {
+  if (!silent) loading.value = true
   try {
     const res = await orderPage({
       status: tab.value === 'all' ? undefined : Number(tab.value),
@@ -147,6 +151,16 @@ async function load() {
     loading.value = false
   }
 }
+
+// 商家接单/出餐、骑手接单/送达后自动同步订单状态
+let orderTimer = null
+onMounted(() => {
+  load()
+  orderTimer = setInterval(() => load(true), 15000)
+})
+onBeforeUnmount(() => {
+  if (orderTimer) clearInterval(orderTimer)
+})
 
 async function cancel(o) {
   await ElMessageBox.confirm(`确定取消订单 ${o.orderNo} 吗？已付金额将退回钱包。`, '取消订单', { type: 'warning' })
@@ -255,7 +269,6 @@ function stopQrTimer() {
   if (qrTimer) { clearInterval(qrTimer); qrTimer = null }
 }
 
-onMounted(load)
 </script>
 
 <style scoped>

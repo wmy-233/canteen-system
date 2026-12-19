@@ -37,6 +37,22 @@ public class MerchantOrderController {
                 SecurityUtil.getUserId(), status, pageNum, pageSize));
     }
 
+    @Operation(summary = "配送单商家接单（接单后进入备餐，骑手仍看不到）")
+    @OpLog(module = "商家", action = "接单")
+    @PostMapping("/{orderId}/accept")
+    public Result<Void> accept(@PathVariable Long orderId) {
+        orderService.acceptDelivery(SecurityUtil.getUserId(), orderId);
+        return Result.success();
+    }
+
+    @Operation(summary = "配送单商家出餐（完成后骑手才可抢单）")
+    @OpLog(module = "商家", action = "出餐")
+    @PostMapping("/{orderId}/ready")
+    public Result<Void> ready(@PathVariable Long orderId) {
+        orderService.readyDelivery(SecurityUtil.getUserId(), orderId);
+        return Result.success();
+    }
+
     @Operation(summary = "核销出餐（按取餐码对应订单；仅自取单）")
     @OpLog(module = "商家", action = "核销出餐")
     @PostMapping("/{orderId}/verify")

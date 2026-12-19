@@ -31,6 +31,9 @@ public interface StatsMapper {
     /** 管理端：今日 GMV/订单量 */
     Map<String, Object> selectTodayOverview();
 
+    /** 商家端：本档口今日营业额/订单/已完成/取消（直接按日期聚合，不走分页） */
+    Map<String, Object> selectTodayByStalls(@Param("stallIds") List<Long> stallIds);
+
     /** 管理端：档口营收排行 */
     List<StallStatVO> selectStallRanking();
 

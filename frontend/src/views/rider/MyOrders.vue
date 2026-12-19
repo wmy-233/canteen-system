@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { riderDeliver, riderMine } from '../../api/rider'
 
@@ -32,8 +32,8 @@ const list = ref([])
 const loading = ref(false)
 const fmt = v => Number(v ?? 0).toFixed(2)
 
-async function load() {
-  loading.value = true
+async function load(silent = false) {
+  if (!silent) loading.value = true
   try {
     const res = await riderMine()
     list.value = res.data || []
@@ -51,7 +51,13 @@ async function finish(o) {
   load()
 }
 
-onMounted(load)
+// 送达状态/订单列表自动同步
+let pollTimer = null
+onMounted(() => {
+  load()
+  pollTimer = setInterval(() => load(true), 10000)
+})
+onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
 </script>
 
 <style scoped>

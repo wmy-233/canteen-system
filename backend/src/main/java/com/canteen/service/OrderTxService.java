@@ -155,6 +155,8 @@ public class OrderTxService {
         order.setUserCouponId(couponUserCouponId);
         order.setBatchNo(batchNo);
         order.setStatus(0);
+        // 配送单必须等商家接单并出餐后才进入跑腿大厅；自取/堂食不涉及该状态机
+        order.setMerchantStatus(delivery ? 0 : 2);
         order.setDeliveryType(dto.getDeliveryType());
         order.setRiderId(null);
         order.setDeliveryStatus(delivery ? 0 : null);
