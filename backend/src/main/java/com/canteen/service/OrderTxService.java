@@ -282,7 +282,10 @@ public class OrderTxService {
             dishMapper.decreaseSaleCount(item.getDishId(), qty);
             if (redisSupport.isAvailable()) {
                 try {
-                    redisSupport.getClient().getScoredSortedSet(com.canteen.service.impl.DishServiceImpl.RANK_KEY)
+                    // StringCodec：与读侧/种子数据同口径（菜品 ID 明文）
+                    redisSupport.getClient()
+                            .getScoredSortedSet(com.canteen.service.impl.DishServiceImpl.RANK_KEY,
+                                    org.redisson.client.codec.StringCodec.INSTANCE)
                             .addScore(String.valueOf(item.getDishId()), -qty);
                 } catch (Exception ignored) {
                 }

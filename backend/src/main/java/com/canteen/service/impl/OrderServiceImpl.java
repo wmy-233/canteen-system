@@ -27,6 +27,7 @@ import com.canteen.vo.OrderVO;
 import com.github.pagehelper.PageHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -509,7 +510,8 @@ public class OrderServiceImpl implements OrderService {
 
     private void addScoreForRank(Long dishId, int quantity) {
         if (!redisSupport.isAvailable()) return;
-        redisSupport.getClient().getScoredSortedSet(DishServiceImpl.RANK_KEY)
+        // StringCodec：成员为菜品 ID 明文，与种子数据及读侧口径一致（勿用默认 Kryo codec）
+        redisSupport.getClient().getScoredSortedSet(DishServiceImpl.RANK_KEY, StringCodec.INSTANCE)
                 .addScore(String.valueOf(dishId), quantity);
     }
 

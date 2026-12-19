@@ -17,6 +17,7 @@ import com.github.pagehelper.PageHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RScoredSortedSet;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -156,7 +157,10 @@ public class DishServiceImpl implements DishService {
         if (redisSupport.isAvailable()) {
             try {
                 // 亮点 H2：Redis ZSet 累计销量实时榜（下单 addScore，读侧倒序取 TopN）
-                RScoredSortedSet<String> rank = redisSupport.getClient().getScoredSortedSet(RANK_KEY);
+                // 成员是菜品 ID 明文，必须用 StringCodec：默认 Kryo5Codec 会把成员序列化成字节，
+                // 与 sql/seed_app_demo_redis.txt 用 redis-cli 写入的明文成员混存后解码必炸
+                RScoredSortedSet<String> rank = redisSupport.getClient()
+                        .getScoredSortedSet(RANK_KEY, StringCodec.INSTANCE);
                 Collection<String> topMembers = rank.valueRangeReversed(0, Math.max(limit - 1, 0));
                 List<Long> ids = new ArrayList<>();
                 for (String member : topMembers) {
