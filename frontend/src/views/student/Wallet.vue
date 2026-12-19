@@ -22,7 +22,7 @@
         </el-table-column>
         <el-table-column label="金额" width="120">
           <template #default="{ row }">
-            <span :class="row.type === 1 ? 'in' : 'out'">{{ row.type === 1 ? '+' : '-' }}¥{{ fmt(row.amount) }}</span>
+            <span :class="[1, 3, 4].includes(row.type) ? 'in' : 'out'">{{ [1, 3, 4].includes(row.type) ? '+' : '-' }}¥{{ fmt(row.amount) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="refOrderNo" label="关联订单" min-width="160" />

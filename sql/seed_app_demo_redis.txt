@@ -1,0 +1,5 @@
+# 热销榜 ZSet 补成员（分值直接用 dish.sale_count）
+# 执行：docker exec -i canteen-redis redis-cli < sql/seed_app_demo_redis.txt
+
+ZADD rank:sale 500 6 335 1 314 8 254 2 231 17 210 12 190 3 176 16 158 20 143 10 121 4 98 5
+ZREVRANGE rank:sale 0 11 WITHSCORES

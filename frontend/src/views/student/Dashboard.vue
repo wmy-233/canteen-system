@@ -45,7 +45,7 @@
           <span class="hname">{{ d.name }}</span>
           <span class="hcount">已售 {{ d.saleCount }} 份</span>
         </div>
-        <el-empty v-if="hotList.length === 0" description=" getting 数据中…" :image-size="50" style="grid-column:1/-1" />
+        <el-empty v-if="hotList.length === 0" description="暂无热销数据" :image-size="50" style="grid-column:1/-1" />
       </div>
     </el-card>
   </div>

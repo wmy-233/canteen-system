@@ -18,10 +18,14 @@
       <el-card v-for="o in orders" :key="o.id" shadow="never" class="order-card">
         <div class="o-head">
           <div class="o-left">
-            <span class="o-code-big" v-if="o.deliveryType === 0">{{ o.pickupCode }}</span>
+            <span class="o-code-big" v-if="o.deliveryType === 0 || o.deliveryType === 2">{{ o.pickupCode }}</span>
             <span class="o-emoji" v-else>🛵</span>
             <div>
-              <div class="o-user">{{ o.nickname }} · {{ o.items?.length || 0 }} 件菜品</div>
+              <div class="o-user">
+                {{ o.nickname }} · {{ o.items?.length || 0 }} 件菜品
+                <el-tag v-if="o.deliveryType === 2" size="small" type="warning" round style="margin-left:6px">堂食</el-tag>
+                <el-tag v-else-if="o.deliveryType === 0" size="small" type="info" round style="margin-left:6px">自取</el-tag>
+              </div>
               <div class="o-no">{{ o.orderNo }} · {{ o.createTime }}</div>
               <div v-if="o.deliveryType === 1" class="o-no">📍 {{ o.deliveryLocation || '校内指定地点' }}</div>
             </div>
@@ -41,7 +45,7 @@
         <div class="o-foot">
           <span class="o-pay">实收 <b>¥{{ fmt(o.payAmount) }}</b><template v-if="o.discountAmount > 0">（券减 ¥{{ fmt(o.discountAmount) }}）</template></span>
           <el-button
-            v-if="o.status === 0 && o.deliveryType === 0"
+            v-if="o.status === 0 && (o.deliveryType === 0 || o.deliveryType === 2)"
             type="primary" size="small" round @click="openScan(o)"
           >扫码核销 · 出餐</el-button>
           <el-tag v-if="o.status === 0 && o.deliveryType === 1" type="info" size="small" round>等待配送员接单（跑腿大厅）</el-tag>

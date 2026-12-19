@@ -26,10 +26,10 @@
 
         <div class="o-foot">
           <div class="o-extra">
-            <el-tag size="small" :type="o.deliveryType === 0 ? 'info' : 'primary'" round>
-              {{ o.deliveryType === 0 ? '🍽 自取' : '🛵 配送' }}
+            <el-tag size="small" :type="o.deliveryType === 1 ? 'primary' : 'info'" round>
+              {{ o.deliveryType === 1 ? '🛵 配送' : (o.deliveryType === 2 ? '🍽 堂食' : '🥡 自取') }}
             </el-tag>
-            <span v-if="o.deliveryType === 0 && o.pickupCode" class="o-code">取餐码 <b>{{ o.pickupCode }}</b></span>
+            <span v-if="(o.deliveryType === 0 || o.deliveryType === 2) && o.pickupCode" class="o-code">取餐码 <b>{{ o.pickupCode }}</b></span>
             <span v-if="o.deliveryType === 1 && o.deliveryStatus != null" class="o-code">
               配送：{{ DELIVERY_STATUS[o.deliveryStatus] || '-' }}<template v-if="o.riderName">（配送员 {{ o.riderName }}）</template>
             </span>
@@ -38,7 +38,7 @@
           </div>
           <div class="o-ops">
             <span class="o-pay">实付 <b>¥{{ fmt(o.payAmount) }}</b></span>
-            <el-button v-if="o.status === 0 && o.deliveryType === 0" size="small" round @click="openQr(o)">出示二维码</el-button>
+            <el-button v-if="o.status === 0 && (o.deliveryType === 0 || o.deliveryType === 2)" size="small" round @click="openQr(o)">出示二维码</el-button>
             <el-button v-if="o.status === 0" size="small" type="danger" round plain @click="cancel(o)">取消订单</el-button>
             <el-button v-if="o.status === 1 && o.items?.length" size="small" round @click="openReview(o)">评价</el-button>
             <el-button size="small" round plain type="warning" @click="openComplaint(o)">投诉</el-button>

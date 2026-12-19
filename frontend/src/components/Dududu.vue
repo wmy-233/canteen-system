@@ -64,7 +64,38 @@
           </div>
           <template v-for="(m, i) in messages" :key="i">
             <div :class="['msg', m.role]">
-              <div class="bubble" v-html="m.role === 'bot' ? md(m.text) : esc(m.text)" />
+              <div class="bubble">
+                <div v-if="m.attachments && m.attachments.length" class="msg-atts">
+                  <template v-for="(a, ai) in m.attachments" :key="ai">
+                    <img
+                      v-if="a.isImage && a.url"
+                      :src="a.url"
+                      class="msg-img"
+                      :alt="a.name"
+                      @click="openViewer(a.url)"
+                    />
+                    <div v-else-if="a.isImage && !a.url" class="att-chip att-chip-expired">
+                      <span class="att-chip-icon">🖼️</span>
+                      <span class="att-chip-name">{{ a.name || '图片已失效' }}</span>
+                    </div>
+                    <a
+                      v-else
+                      class="att-chip"
+                      :href="a.url || undefined"
+                      :download="a.name || undefined"
+                      :class="{ 'att-chip-no-link': !a.url }"
+                      @click.prevent="a.url && downloadAtt(a)"
+                    >
+                      <span class="att-chip-icon">📄</span>
+                      <span class="att-chip-main">
+                        <span class="att-chip-name">{{ a.name || '附件' }}</span>
+                        <span class="att-chip-size">{{ fmtSize(a.size) }}</span>
+                      </span>
+                    </a>
+                  </template>
+                </div>
+                <div v-if="m.text" class="msg-text" :class="{ 'msg-text-user': m.role === 'user' }" v-html="m.role === 'bot' ? md(m.text) : esc(m.text)" />
+              </div>
             </div>
             <!-- 菜品推荐微型卡片（识别到菜名时渲染） -->
             <div v-if="m.role === 'bot' && dishOf(m.text)" class="msg bot">
@@ -87,16 +118,44 @@
           <button v-for="q in quickQuestions" :key="q" @click="ask(q)">{{ q }}</button>
         </div>
 
-        <form class="chat-input" @submit.prevent="send">
+        <!-- 待发送附件预览 -->
+        <div v-if="pendingFiles.length" class="pending-bar">
+          <div v-for="(f, idx) in pendingFiles" :key="idx" class="pending-item">
+            <img v-if="f.isImage && f.url" :src="f.url" class="pending-thumb" :alt="f.name">
+            <div v-else class="pending-file">
+              <span class="pending-file-icon">📄</span>
+              <span class="pending-file-name">{{ f.name }}</span>
+            </div>
+            <button type="button" class="pending-del" title="移除" @click="removePending(idx)">×</button>
+          </div>
+        </div>
+
+        <form class="chat-input" @submit.prevent="send" @paste="handlePaste">
           <el-tooltip content="新建对话，开启新话题" placement="top" popper-class="dudu-tip" :teleported="true">
             <button type="button" class="new-chat-btn" title="新建对话" @click="createSession">🆕</button>
           </el-tooltip>
-          <el-tooltip content="图片/附件（多模态扩展中，敬请期待）" placement="top" popper-class="dudu-tip" :teleported="true">
-            <button type="button" class="attach-btn">📎</button>
+          <input
+            ref="fileInput"
+            type="file"
+            class="hidden-file-input"
+            accept="image/*,.pdf,.doc,.docx,.txt,.md,.xls,.xlsx,.csv,.ppt,.pptx,.zip"
+            multiple
+            @change="onFileChange"
+          />
+          <el-tooltip content="上传图片或附件（支持粘贴图片）" placement="top" popper-class="dudu-tip" :teleported="true">
+            <button type="button" class="attach-btn attach-btn-active" title="上传图片或附件" @click="pickFiles">📎</button>
           </el-tooltip>
-          <el-input v-model="draft" placeholder="问我吃什么…" size="small" clearable />
-          <el-button type="primary" size="small" native-type="submit" round>发送</el-button>
+          <el-input v-model="draft" placeholder="问我吃什么…（可粘贴图片）" size="small" clearable />
+          <el-button type="primary" size="small" native-type="submit" round :disabled="typing">发送</el-button>
         </form>
+
+        <!-- 图片预览 -->
+        <teleport to="body">
+          <div v-if="viewerSrc" class="dudu-viewer" @click.self="viewerSrc = ''">
+            <img :src="viewerSrc" class="dudu-viewer-img" alt="预览" />
+            <button class="dudu-viewer-close" @click="viewerSrc = ''">×</button>
+          </div>
+        </teleport>
       </div>
     </transition>
 
@@ -167,6 +226,112 @@ const msgList = ref()
 const hop = ref(false)
 const userStore = useUserStore()
 
+const fileInput = ref(null)
+const pendingFiles = ref([])
+const viewerSrc = ref('')
+
+const MAX_FILE_SIZE = 8 * 1024 * 1024 // 8MB
+const MAX_IMG_DIM = 1280
+
+function fmtSize(size) {
+  if (!size) return ''
+  if (size < 1024) return size + 'B'
+  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + 'KB'
+  return (size / (1024 * 1024)).toFixed(1) + 'MB'
+}
+
+function openViewer(url) { viewerSrc.value = url }
+
+function downloadAtt(a) {
+  if (!a?.url) return
+  const link = document.createElement('a')
+  link.href = a.url
+  link.download = a.name || '附件'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
+function pickFiles() { fileInput.value?.click() }
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('read failed'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('image load failed'))
+    img.src = src
+  })
+}
+
+async function compressImage(file) {
+  const raw = await readFileAsDataUrl(file)
+  if (file.size <= 400 * 1024) return raw
+  try {
+    const img = await loadImage(raw)
+    let { width, height } = img
+    const scale = Math.min(1, MAX_IMG_DIM / Math.max(width, height))
+    width = Math.round(width * scale)
+    height = Math.round(height * scale)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0, width, height)
+    let quality = 0.82
+    let out = canvas.toDataURL('image/jpeg', quality)
+    if (out.length > 900 * 1024 && quality > 0.6) out = canvas.toDataURL('image/jpeg', 0.62)
+    return out
+  } catch {
+    return raw
+  }
+}
+
+async function addPendingFiles(fileList) {
+  const files = Array.from(fileList || [])
+  for (const file of files) {
+    if (file.size > MAX_FILE_SIZE) {
+      ElMessage.warning(`「${file.name}」超过 8MB，已跳过`)
+      continue
+    }
+    const isImage = /^image\//i.test(file.type)
+    let url = ''
+    try {
+      url = isImage ? await compressImage(file) : await readFileAsDataUrl(file)
+    } catch {
+      ElMessage.warning(`「${file.name}」读取失败`)
+      continue
+    }
+    pendingFiles.value.push({ name: file.name, type: file.type || 'application/octet-stream', size: file.size, url, isImage })
+  }
+}
+
+async function onFileChange(e) {
+  await addPendingFiles(e.target.files)
+  e.target.value = ''
+}
+
+function removePending(idx) {
+  pendingFiles.value.splice(idx, 1)
+}
+
+async function handlePaste(e) {
+  const items = Array.from(e.clipboardData?.items || [])
+  const imageItems = items.filter(it => it.kind === 'file' && /^image\//i.test(it.type))
+  if (!imageItems.length) return
+  e.preventDefault()
+  const files = imageItems.map(it => it.getAsFile()).filter(Boolean)
+  await addPendingFiles(files)
+}
+
 const quickQuestions = ['推荐点啥？', '📅 查今日特价', '💰 查余额', '📜 查订单', '给我讲个笑话', '有什么低卡的？']
 
 // ================= 多会话历史（localStorage 持久化） =================
@@ -190,8 +355,48 @@ const messages = computed(() => {
   return s ? s.msgs : []
 })
 
+function sanitizeSessionsForStore(list) {
+  return (list || []).slice(0, 15).map(s => ({
+    ...s,
+    msgs: (s.msgs || []).slice(-60).map(m => {
+      if (!m.attachments || !m.attachments.length) return m
+      return {
+        ...m,
+        attachments: m.attachments.map(a => ({
+          name: a.name,
+          type: a.type,
+          size: a.size,
+          isImage: !!a.isImage,
+          // 图片保留压缩后的 dataURL（用于刷新后仍可查看）；非图片附件不持久化 dataURL 以免超配额
+          url: a.isImage ? (a.url || '') : ''
+        }))
+      }
+    }),
+    // seek 里不保存图片 base64
+    seek: (s.seek || []).map(m => {
+      if (typeof m.content === 'string') return m
+      return { ...m, content: contentText(m.content) }
+    })
+  }))
+}
+
 function persist() {
-  try { localStorage.setItem(SES_KEY, JSON.stringify(sessions.value.slice(0, 15))) } catch { }
+  const data = sanitizeSessionsForStore(sessions.value)
+  try {
+    localStorage.setItem(SES_KEY, JSON.stringify(data))
+  } catch {
+    // 配额不足时去掉所有附件 url 再试一次
+    try {
+      const light = data.map(s => ({
+        ...s,
+        msgs: (s.msgs || []).map(m => ({
+          ...m,
+          attachments: (m.attachments || []).map(a => ({ ...a, url: '' }))
+        }))
+      }))
+      localStorage.setItem(SES_KEY, JSON.stringify(light))
+    } catch { }
+  }
 }
 
 function loadSessions() {
@@ -223,6 +428,7 @@ function createSession() {
   currentId.value = ns.id
   histOpen.value = false
   viewingHistory.value = false
+  pendingFiles.value = []
   persist()
 }
 
@@ -260,6 +466,7 @@ async function clearCurrent() {
     s.updateTime = Date.now()
   }
   viewingHistory.value = false
+  pendingFiles.value = []
   persist()
   ElMessage.success('已清空当前对话')
 }
@@ -384,7 +591,14 @@ function dragEnd() {
 }
 
 // ================= DeepSeek 真实 AI 问答 =================
-const DS_KEY = import.meta.env.VITE_DEEPSEEK_API_KEY || ''
+const AI_BASE_URL = (import.meta.env.VITE_AI_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '')
+const AI_KEY = import.meta.env.VITE_AI_API_KEY || import.meta.env.VITE_DEEPSEEK_API_KEY || ''
+const AI_MODEL = import.meta.env.VITE_AI_MODEL || 'deepseek-chat'
+// 图片走独立视觉模型（可与文本模型不同平台）；不配置则不做图片识别，避免瞎猜
+const VISION_BASE_URL = (import.meta.env.VITE_VISION_BASE_URL || '').replace(/\/$/, '')
+const VISION_KEY = import.meta.env.VITE_VISION_API_KEY || ''
+const VISION_MODEL = import.meta.env.VITE_VISION_MODEL || ''
+const DS_KEY = AI_KEY
 
 const SYSTEM_PROMPT = [
   '你是「胆子肥嘟嘟」，智慧校园食堂点餐系统的吉祥物兼小管家，一只圆滚滚的包子小人。',
@@ -422,17 +636,7 @@ async function buildRealtimeContext() {
 }
 
 // 本地兜底（AI 挂了也能聊，余额用缓存真数据）
-function replyOf(q) {
-  if (/你是谁|你好|嗨|hello/i.test(q)) return '我是胆子肥嘟嘟！虽然胆子肥，但饭量更肥～管你点餐、查余额、讲笑话，样样都行！'
-  if (/推荐|吃|点餐|啥/.test(q)) return '今天热销的「红烧排骨」超受欢迎，趁热冲！保守党可以来碗**牛肉拉面**，暖胃又顶饱～'
-  if (/余额|钱包|钱/.test(q)) return lastBalance != null ? `你当前钱包余额 **${lastBalance} 元**，还够几顿小火锅我也好奇 😋` : '去「我的钱包」看看就知道啦～'
-  if (/订单|出餐|取餐/.test(q)) return '去「我的订单」看状态～商家出餐后凭取餐码取餐，配送单就等校园配送员联系你哦'
-  if (/优惠券|券|优惠/.test(q)) return '「优惠券」页面有可领的券，下单时能自动帮你选最划算的一张～'
-  if (/投诉/.test(q)) return '对订单不满意可以在「我的订单」里发起投诉，商家回应后管理员会裁定，放心维权！'
-  if (/笑话|搞笑|逗|无聊/.test(q)) return '食堂阿姨看了我一眼手就抖了——所以我减肥全靠缘分 😂'
-  if (/减肥|瘦身|热量/.test(q)) return '想要低卡？推荐**凉拌黄瓜**和**酸汤水饺**！但我胖嘟嘟的样子…你就当我没说 🙈'
-  return '这个问题有点超出我圆滚滚的脑容量了 😥 不过吃饭的事我都懂，要不要我帮你推荐几个菜？'
-}
+// （replyOf 已升级为支持附件版本，见下方）
 
 // ================= 真·Function Calling：让 AI 调用真实业务接口 =================
 const TOOLS = [
@@ -486,26 +690,29 @@ async function callTool(name, args) {
   }
 }
 
-async function askDeepSeek(history, withTools = false) {
+async function askDeepSeek(history, withTools = false, model = AI_MODEL, baseUrl = AI_BASE_URL, apiKey = AI_KEY) {
   const body = {
-    model: 'deepseek-chat',
+    model,
     messages: history,
-    max_tokens: 320,
-    temperature: 1.1
+    max_tokens: 800,
+    temperature: 0.7
   }
   if (withTools) {
     body.tools = TOOLS
     body.tool_choice = 'auto'
   }
-  const res = await fetch('https://api.deepseek.com/chat/completions', {
+  const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${DS_KEY}`
+      Authorization: `Bearer ${apiKey}`
     },
     body: JSON.stringify(body)
   })
-  if (!res.ok) throw new Error('deepseek http ' + res.status)
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    throw new Error('ai http ' + res.status + (errText ? ':' + errText.slice(0, 120) : ''))
+  }
   const j = await res.json()
   const msg = j?.choices?.[0]?.message
   if (!msg) throw new Error('empty reply')
@@ -513,8 +720,8 @@ async function askDeepSeek(history, withTools = false) {
 }
 
 // 根据用户第一句提问智能命名
-function smartTitle(text) {
-  const t = text.trim()
+function smartTitle(text, attachments = []) {
+  const t = (text || '').trim()
   if (/特价|打折|优惠活动/.test(t)) return '查今日特价'
   if (/余额|钱包|还有多少钱/.test(t)) return '查余额'
   if (/订单|出餐|取餐|配送/.test(t)) return '查订单'
@@ -522,16 +729,32 @@ function smartTitle(text) {
   if (/优惠券|券/.test(t)) return '优惠券'
   if (/笑话|搞笑|逗/.test(t)) return '讲笑话'
   if (/低卡|减肥|热量|瘦/.test(t)) return '低卡推荐'
-  return t.slice(0, 14) || '新的对话'
+  if (t) return t.slice(0, 14)
+  if (attachments && attachments.length) {
+    const a = attachments[0]
+    if (a.isImage) return attachments.length > 1 ? '图片咨询' : `图片：${(a.name || '图片').slice(0, 10)}`
+    return `附件：${(a.name || '文件').slice(0, 10)}`
+  }
+  return '新的对话'
 }
 
-function push(role, text) {
+function push(role, text, attachments = []) {
   const s = sessions.value.find(x => x.id === currentId.value)
   if (!s) return
-  s.msgs.push({ role, text })
+  const msg = { role, text: text || '' }
+  if (attachments && attachments.length) {
+    msg.attachments = attachments.map(a => ({
+      name: a.name,
+      type: a.type,
+      size: a.size,
+      url: a.url || '',
+      isImage: !!a.isImage
+    }))
+  }
+  s.msgs.push(msg)
   if (role === 'user') {
     const isFresh = s.msgs.length <= 2 // 第一句用户消息
-    if (isFresh || s.title === '新的对话') s.title = smartTitle(text)
+    if (isFresh || s.title === '新的对话') s.title = smartTitle(text, attachments)
   }
   s.updateTime = Date.now()
   persist()
@@ -565,15 +788,75 @@ function typeOut(botText) {
   }, 20)
 }
 
-async function ask(text) {
+function buildUserContent(text, attachments = []) {
+  const t = (text || '').trim()
+  const imgs = attachments.filter(a => a.isImage && a.url)
+  const files = attachments.filter(a => !a.isImage)
+  const partsText = t || (imgs.length ? '请看看我发的图片。' : (files.length ? '我上传了附件。' : ''))
+  const namedFiles = files.length ? `\n\n[用户上传的附件：${files.map(f => f.name).join('、')}（附件内容未解析，仅供参考）]` : ''
+  const fullText = partsText + namedFiles
+
+  if (!imgs.length) return fullText
+  const content = [{ type: 'text', text: fullText }]
+  for (const img of imgs) {
+    content.push({ type: 'image_url', image_url: { url: img.url } })
+  }
+  return content
+}
+
+function contentText(content) {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) return content.filter(p => p.type === 'text').map(p => p.text).join('\n')
+  return ''
+}
+
+function replyOf(q, attachments = []) {
+  const hasImg = attachments.some(a => a.isImage)
+  const hasFile = attachments.some(a => !a.isImage)
+  if (hasImg) {
+    const base = '收到你的图片啦～📷 但图片识别服务这次没有成功（可能是网络/接口/CORS问题），我不会乱猜菜名。你可以再试一次，或者直接告诉我菜名/配料，我来帮你分析。'
+    return msgTextOr(q) ? `${base}\n\n你补充的问题：“${msgTextOr(q)}”` : base
+  }
+  if (hasFile) {
+    const base = '收到你的附件啦～📎 目前我还不能直接解析附件内容，你可以把关键信息发文字给我，我来帮你分析。'
+    return msgTextOr(q) ? `${base}\n\n你补充的问题：“${msgTextOr(q)}”` : base
+  }
+  return replyOfTextOnly(q)
+}
+
+function msgTextOr(q) {
+  return (q || '').trim()
+}
+
+function replyOfTextOnly(q) {
+  if (/你是谁|你叫|名字|hello/i.test(q)) return '我是胆子肥嘟嘟！一只圆滚滚的白色小人。推荐、查余额、讲笑话我都行～'
+  if (/推荐|吃|点|啥/.test(q)) return '今天食堂的「红烧排骨」很能打，招牌必冲！清淡点就试试**番茄牛腩**，暖胃又下饭～'
+  if (/余额|钱包|钱/.test(q)) return lastBalance != null ? `你当前钱包余额 **${lastBalance} 元**，富裕得像只小土豆 🥔` : '去「我的钱包」页面看看就知道啦～'
+  if (/订单|出餐|取餐/.test(q)) return '去「我的订单」看状态，商家出好后凭取餐码取餐；外卖单有骑手信息联系哦～'
+  if (/优惠券|券|优惠/.test(q)) return '在「优惠券」页面可领券，下单时会自动匹配最划算的一张。'
+  if (/投诉/.test(q)) return '吃到不满意的可以在「我的订单」里发起投诉，商家会尽快处理，管理员也会兜底维权～'
+  if (/笑话|搞笑|逗|乐/.test(q)) return '食堂阿姨问我：打一份饭？我说：我已经全校最圆了……阿姨还是给我打了一勺 😭'
+  if (/低卡|减肥|热量/.test(q)) return '想要低卡就试试**凉拌黄瓜**、**清汤水饺**，清爽不涨负担。芋泥波波就别说了 🤫'
+  return '这个问题有点超出我的圆脑袋……要不试试问我“吃什么/余额/订单/优惠券”？'
+}
+
+async function ask(text, attachments = []) {
+  const msgText = (text || '').trim()
+  const atts = Array.isArray(attachments) ? attachments : []
+  if (!msgText && atts.length === 0) return
+
   draft.value = ''
+  pendingFiles.value = []
   viewingHistory.value = false
-  push('user', text)
+  push('user', msgText, atts)
   typing.value = true
   scrollToBottom()
 
+  const hasImages = atts.some(a => a.isImage && a.url)
   const s = sessions.value.find(x => x.id === currentId.value)
-  let history = [...(s?.seek || []), { role: 'user', content: text }]
+  const userContent = buildUserContent(msgText, atts)
+  const historyUserContent = buildUserContent(msgText, atts.map(a => ({ ...a, url: a.isImage ? '[image]' : '' })))
+  let history = [...(s?.seek || []), { role: 'user', content: historyUserContent }]
   if (!s?.seek?.length) history = [{ role: 'system', content: SYSTEM_PROMPT }, ...history]
   try {
     const parts = await buildRealtimeContext()
@@ -584,17 +867,53 @@ async function ask(text) {
     typeOut(botText)
   }
 
-  if (!DS_KEY) { finish(replyOf(text)); return }
+  // 图片消息但未配置视觉模型：避免把图片塞给纯文本模型导致“瞎猜菜名”
+  if (hasImages && !(VISION_MODEL && VISION_KEY && VISION_BASE_URL)) {
+    const answer = msgText
+      ? `收到你的图片啦～📷 不过我当前接入的是文本模型（${AI_MODEL}），暂时还不能真实识别图片内容，所以我不敢乱猜菜名。\n\n你可以直接告诉我菜名/配料/想问的问题（比如“这道大概多少热量？”“适合减脂吗？”），我马上帮你分析。`
+      : `收到你的图片啦～📷 但我当前接入的是文本模型（${AI_MODEL}），暂时还不能真实识别图片里的菜品，所以不会瞎猜名字。\n\n你补充一句菜名或想问的问题就行，例如：\n- “这是什么菜？”（请告诉我菜名）\n- “这份红烧鸡腿饭大概多少热量？”\n- “帮我看看这份搭配适不适合减脂”`
+    if (s) {
+      const compactHistory = history.filter(m => !(m.role === 'system' && typeof m.content === 'string' && m.content.startsWith('【实时数据】')))
+      s.seek = [...compactHistory, { role: 'assistant', content: answer }].slice(-20)
+      s.seek = [{ role: 'system', content: SYSTEM_PROMPT }, ...s.seek.filter(m => m.role !== 'system')]
+      persist()
+    }
+    finish(answer)
+    return
+  }
+
+  if (!AI_KEY) { finish(replyOf(msgText, atts)); return }
 
   ;(async () => {
-    // 第一轮：带 tools 让模型决定是否调用业务接口
-    const first = await askDeepSeek(history, true)
+    const historyForModel = history.map((m, idx) => {
+      if (idx === history.length - 1 && m.role === 'user') return { ...m, content: userContent }
+      return m
+    })
+
+    // 图片消息走视觉模型（不强绑 tools，兼容性更好）
+    if (hasImages && VISION_MODEL && VISION_KEY && VISION_BASE_URL) {
+      const visionSystem = { role: 'system', content: SYSTEM_PROMPT + '\n你现在具备图片理解能力。请根据用户图片与文字如实回答；识别菜品不确定时要明确说明不确定，不要编造菜名。' }
+      const clean = historyForModel.filter(m => !(m.role === 'system' && m.content === SYSTEM_PROMPT))
+      const finalVisionHistory = [visionSystem, ...clean]
+      const res = await askDeepSeek(finalVisionHistory, false, VISION_MODEL, VISION_BASE_URL, VISION_KEY)
+      const answer = res.content || '我看到了图片，但这次没生成出回复，可以再试一次～'
+      if (s) {
+        const compactHistory = history.filter(m => !(m.role === 'system' && typeof m.content === 'string' && m.content.startsWith('【实时数据】')))
+        s.seek = [...compactHistory, { role: 'assistant', content: answer }].slice(-20)
+        s.seek = [{ role: 'system', content: SYSTEM_PROMPT }, ...s.seek.filter(m => m.role !== 'system')]
+        persist()
+      }
+      finish(answer)
+      return
+    }
+
+    // 文本消息：第一轮带 tools 让模型决定是否调用业务接口
+    const first = await askDeepSeek(historyForModel, true, AI_MODEL)
     let answer = first.content
 
     if (first.toolCalls.length) {
-      // 第二轮：执行工具 → 把结果以 role=tool 回传 → 让模型基于真实数据生成最终回复
       const withToolMsgs = [
-        ...history,
+        ...historyForModel,
         { role: 'assistant', content: first.content || '', tool_calls: first.toolCalls }
       ]
       for (const call of first.toolCalls) {
@@ -603,23 +922,28 @@ async function ask(text) {
         const result = await callTool(call.function?.name, args)
         withToolMsgs.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) })
       }
-      const second = await askDeepSeek(withToolMsgs, false)
+      const second = await askDeepSeek(withToolMsgs, false, AI_MODEL)
       answer = second.content || '已经帮你查好啦～'
     }
 
     if (s) {
-      s.seek = [...history.filter(m => !(m.role === 'system' && m.content.startsWith('【实时数据】'))),
-        { role: 'assistant', content: answer }].slice(-20)
+      const compactHistory = history.filter(m => !(m.role === 'system' && typeof m.content === 'string' && m.content.startsWith('【实时数据】')))
+      s.seek = [...compactHistory, { role: 'assistant', content: answer }].slice(-20)
       s.seek = [{ role: 'system', content: SYSTEM_PROMPT }, ...s.seek.filter(m => m.role !== 'system')]
       persist()
     }
     finish(answer)
-  })().catch(() => finish(replyOf(text)))
+  })().catch((e) => {
+    console.warn('dududu ai error:', e)
+    finish(replyOf(msgText, atts))
+  })
 }
 
 function send() {
   const text = draft.value.trim()
-  if (text) ask(text)
+  const atts = pendingFiles.value.slice()
+  if (!text && atts.length === 0) return
+  ask(text, atts)
 }
 
 function scrollToBottom() {
@@ -975,6 +1299,7 @@ onBeforeUnmount(() => { if (idleTimer) clearInterval(idleTimer); if (typeTimer) 
   border-top: 1px solid #eceada;
   background: #fbf9f1;
 }
+.hidden-file-input { display: none; }
 .attach-btn {
   flex: none;
   border: none;
@@ -984,6 +1309,125 @@ onBeforeUnmount(() => { if (idleTimer) clearInterval(idleTimer); if (typeTimer) 
   opacity: 0.55;
   padding: 2px;
 }
+.attach-btn.attach-btn-active {
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity 0.15s, transform 0.15s;
+}
+.attach-btn.attach-btn-active:hover { opacity: 1; transform: scale(1.12); }
+
+/* 待发送附件预览条 */
+.pending-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: #fbf9f1;
+  border-top: 1px solid #eceada;
+}
+.pending-bar::-webkit-scrollbar { display: none; }
+.pending-item {
+  position: relative;
+  flex: none;
+}
+.pending-thumb {
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #ddd8c4;
+  background: #fff;
+  display: block;
+}
+.pending-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 54px;
+  max-width: 160px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid #ddd8c4;
+  background: #fff;
+  font-size: 12px;
+  color: #5e5f4e;
+}
+.pending-file-icon { font-size: 18px; flex: none; }
+.pending-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pending-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: #8a8b7a;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+}
+.pending-del:hover { background: #c06a5a; }
+
+/* 消息内附件 */
+.msg-atts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.msg-atts:last-child { margin-bottom: 0; }
+.msg-img {
+  width: 132px;
+  max-height: 132px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(147,151,122,0.25);
+  cursor: zoom-in;
+  display: block;
+  background: #fff;
+}
+.msg.user .msg-img { border-color: rgba(255,255,255,0.35); }
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #f7f5ea;
+  border: 1px solid #ddd8c4;
+  color: #5e5f4e;
+  text-decoration: none;
+  max-width: 220px;
+  cursor: pointer;
+}
+.msg.user .att-chip {
+  background: rgba(255,255,255,0.18);
+  border-color: rgba(255,255,255,0.28);
+  color: #fff;
+}
+.att-chip-no-link { cursor: default; }
+.att-chip-icon { font-size: 16px; flex: none; }
+.att-chip-main { min-width: 0; display: flex; flex-direction: column; }
+.att-chip-name {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.att-chip-size { font-size: 10px; opacity: 0.75; margin-top: 2px; }
+.att-chip-expired { opacity: 0.8; }
+.msg-text { word-break: break-word; }
+.msg-text-user { white-space: pre-wrap; }
 .new-chat-btn {
   flex: none;
   border: none;
@@ -1018,4 +1462,40 @@ onBeforeUnmount(() => { if (idleTimer) clearInterval(idleTimer); if (typeTimer) 
   z-index: 9999 !important;
   background: rgba(0, 0, 0, 0.45);
 }
+
+/* 图片预览（teleport 到 body） */
+.dudu-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(30, 30, 24, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.dudu-viewer-img {
+  max-width: min(92vw, 960px);
+  max-height: 88vh;
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+  object-fit: contain;
+  background: #fff;
+}
+.dudu-viewer-close {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.92);
+  color: #4f5040;
+  font-size: 22px;
+  line-height: 38px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+}
+.dudu-viewer-close:hover { background: #fff; transform: scale(1.05); }
 </style>

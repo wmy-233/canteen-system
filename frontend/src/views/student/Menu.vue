@@ -30,7 +30,7 @@
     <div v-loading="loading" class="dish-grid">
       <div v-for="d in dishes" :key="d.id" class="dish-card" @click="showDetail(d)">
         <div class="dish-img">
-          <img v-if="d.image" :src="d.image" alt="">
+          <img v-if="d.image" :src="d.image" alt="" @error="e => e.target.style.display = 'none'">
           <span v-else>🍜</span>
         </div>
         <div class="dish-body">
@@ -56,20 +56,22 @@
       <el-empty v-if="!loading && dishes.length === 0" description="这个筛选下暂时没有菜品哦" style="grid-column: 1/-1" />
     </div>
 
-    <el-pagination
-      v-model:current-page="query.pageNum"
-      :page-size="query.pageSize"
-      :total="total"
-      layout="prev, pager, next, total"
-      background
-      class="pager"
-      @current-change="loadDishes"
-    />
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="query.pageNum"
+        :page-size="query.pageSize"
+        :total="total"
+        layout="prev, pager, next"
+        background
+        @current-change="loadDishes"
+      />
+      <span class="pager-total">共 {{ totalPages }} 页</span>
+    </div>
 
     <!-- 菜品详情弹窗 -->
     <el-dialog v-model="detailVisible" :title="detail?.name" width="420px">
       <div v-if="detail" class="detail-box">
-        <img v-if="detail.image" :src="detail.image" class="detail-img" alt="">
+        <img v-if="detail.image" :src="detail.image" class="detail-img" alt="" @error="e => e.target.style.display = 'none'">
         <p class="desc">{{ detail.description || '（暂无描述）' }}</p>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="价格">¥{{ fmt(detail.price) }}</el-descriptions-item>
@@ -79,6 +81,13 @@
         </el-descriptions>
       </div>
     </el-dialog>
+
+    <!-- 悬浮购物车按钮（随时可点开查看） -->
+    <button class="cart-fab" @click="openCartDrawer">
+      <span class="cart-fab-icon">{{ isGuest ? '🔑' : '🛒' }}</span>
+      <span class="cart-fab-label">{{ isGuest ? '登录下单' : '购物车' }}</span>
+      <span v-if="!isGuest && cartCount > 0" class="cart-fab-badge">{{ cartCount }}</span>
+    </button>
 
     <!-- 购物车抽屉 -->
     <el-drawer v-model="cartVisible" size="380px">
@@ -127,15 +136,23 @@
           <span class="ck-label">用餐方式</span>
           <el-radio-group v-model="checkout.deliveryType">
             <el-radio :value="0">自取（凭出餐码）</el-radio>
+            <el-radio :value="2">堂食（到店就餐，凭取餐码取餐）</el-radio>
             <el-radio :value="1">校内配送（+¥2 跑腿费，勤工助学配送员接单）</el-radio>
           </el-radio-group>
         </div>
         <div class="ck-row" v-if="checkout.deliveryType === 1">
           <span class="ck-label">送达地点</span>
-          <el-select v-model="checkout.deliveryLocation" placeholder="选择或输入校内地点（可输入具体宿舍楼）"
-            filterable allow-create default-first-option style="flex:1">
-            <el-option v-for="p in placeOptions" :key="p" :label="p" :value="p" />
-          </el-select>
+          <div style="flex:1">
+            <el-autocomplete
+              v-model="checkout.deliveryLocation"
+              :fetch-suggestions="queryPlaces"
+              :trigger-on-focus="true"
+              clearable
+              placeholder="可直接输入地点，也可从列表选择"
+              style="width:100%"
+            />
+
+          </div>
         </div>
         <div class="ck-row">
           <span class="ck-label">优惠券</span>
@@ -178,8 +195,11 @@
       <div v-for="(r, i) in orderResults" :key="i" class="done-box">
         <el-divider v-if="i > 0" style="margin:12px 0" />
         <div class="done-item">{{ r.stallName }} · 订单号 <b>{{ r.res.orderNo }}</b></div>
-        <div class="pickup-code">{{ r.res.deliveryType === 0 ? r.res.pickupCode : '🛵' }}</div>
-        <div class="done-sub">{{ r.res.deliveryType === 0 ? '出餐后凭取餐码取餐' : '商家出餐后由校园配送员送至' + (r.res.deliveryLocation || '校内指定地点') }}
+        <div class="pickup-code">{{ (r.res.deliveryType === 0 || r.res.deliveryType === 2) ? r.res.pickupCode : '🛵' }}</div>
+        <div class="done-sub">
+          {{ r.res.deliveryType === 1
+            ? ('商家出餐后由校园配送员送至' + (r.res.deliveryLocation || '校内指定地点'))
+            : (r.res.deliveryType === 2 ? '堂食下单成功，请凭取餐码到档口取餐' : '出餐后凭取餐码取餐') }}
           · 实付 ¥{{ fmt(r.res.payAmount) }}<template v-if="r.res.discountAmount > 0">（券减 {{ fmt(r.res.discountAmount) }}）</template>
         </div>
       </div>
@@ -195,21 +215,27 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { canteenList, categoryList, stallList } from '../../api/basic'
 import { cartAdd, cartClear, cartList, cartRemove, cartUpdate, dishPage } from '../../api/dish'
 import { couponMine } from '../../api/coupon'
 import { orderBatch, orderCreate } from '../../api/order'
+import { useUserStore } from '../../stores/user'
 
+const router = useRouter()
+const userStore = useUserStore()
+const isGuest = computed(() => !userStore.token)
 const fmt = (v) => Number(v ?? 0).toFixed(2)
 
 // ---------- 筛选 / 菜品列表 ----------
-const query = reactive({ canteenId: undefined, stallId: undefined, categoryId: 'all', keyword: '', pageNum: 1, pageSize: 12 })
+const query = reactive({ canteenId: undefined, stallId: undefined, categoryId: 'all', keyword: '', pageNum: 1, pageSize: 15 })
 const canteens = ref([])
 const stalls = ref([])
 const categories = ref([])
 const dishes = ref([])
 const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / query.pageSize)))
 const loading = ref(false)
 
 async function loadBase() {
@@ -248,6 +274,13 @@ const cartVisible = ref(false)
 const cart = ref([])
 const cartLoading = ref(false)
 const cartTotal = computed(() => cart.value.reduce((s, i) => s + Number(i.price) * Number(i.quantity), 0))
+const cartCount = computed(() => cart.value.reduce((s, i) => s + Number(i.quantity || 0), 0))
+
+async function openCartDrawer() {
+  if (isGuest.value) { goLogin('登录后才能查看购物车并下单哦'); return }
+  cartVisible.value = true
+  await refreshCart()
+}
 
 // 按档口分组：跨档口自动拆单的后端契约（一单只能属于一个档口）
 const cartGroups = computed(() => {
@@ -264,7 +297,13 @@ const cartGroups = computed(() => {
 })
 const cartGroupNames = computed(() => cartGroups.value.map(g => g.stallName).join('、'))
 
+function goLogin(tip = '请先登录后再使用该功能') {
+  ElMessage.warning(tip)
+  router.push({ path: '/login', query: { redirect: '/browse' } })
+}
+
 async function refreshCart() {
+  if (isGuest.value) { cart.value = []; return }
   cartLoading.value = true
   try {
     const res = await cartList()
@@ -275,6 +314,7 @@ async function refreshCart() {
 }
 
 async function add(d) {
+  if (isGuest.value) { goLogin('登录后才能加购和下单哦'); return }
   await cartAdd({ dishId: d.id, quantity: 1 })
   ElMessage.success(`已加入购物车：「${d.name}」`)
   await refreshCart()
@@ -310,6 +350,15 @@ const usableCoupons = ref([])
 const checkout = reactive({ deliveryType: 0, couponId: undefined, deliveryLocation: '' })
 // 校内常见送达地点；用户可直接输入具体宿舍楼（如「3栋宿舍 402」）
 const placeOptions = ['宿舍楼', '图书馆', '第一教学楼', '第二教学楼', '食堂', '体育馆', '校门口', '实验楼']
+function queryPlaces(queryString, cb) {
+  const q = (queryString || '').trim()
+  const list = placeOptions
+    .filter(p => !q || p.includes(q))
+    .map(p => ({ value: p }))
+  // 如果用户输入了新地点，也把它作为可选项放在第一位，方便直接确认
+  if (q && !placeOptions.includes(q)) list.unshift({ value: q })
+  cb(list)
+}
 
 const pickedCoupon = computed(() => usableCoupons.value.find(c => c.id === checkout.couponId))
 const discount = computed(() => {
@@ -323,6 +372,7 @@ const discount = computed(() => {
 const deliveryFee = computed(() => checkout.deliveryType === 1 ? cartGroups.value.length * 2 : 0)
 
 function openCheckout() {
+  if (isGuest.value) { goLogin('登录后才能下单哦'); return }
   cartVisible.value = false
   Object.assign(checkout, { deliveryType: 0, couponId: undefined, deliveryLocation: '' })
   couponMine().then(r => { usableCoupons.value = (r.data || []).filter(c => !c.used) })
@@ -369,7 +419,7 @@ async function submitOrder() {
 onMounted(async () => {
   await loadBase()
   await loadDishes()
-  refreshCart()
+  if (!isGuest.value) refreshCart()
 })
 </script>
 
@@ -395,7 +445,7 @@ onMounted(async () => {
 /* 菜品网格 */
 .dish-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
   min-height: 200px;
 }
@@ -466,9 +516,16 @@ onMounted(async () => {
   background: #83896a;
   border-color: #83896a;
 }
-.pager {
-  margin-top: 18px;
+.pager-wrap {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 12px;
+}
+.pager-total {
+  font-size: 13px;
+  color: #7a7c68;
 }
 .detail-img {
   width: 100%;
@@ -480,6 +537,39 @@ onMounted(async () => {
 .detail-box .desc {
   font-size: 13px;
   color: #8a8b7a;
+}
+
+/* 悬浮购物车按钮 */
+.cart-fab {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  z-index: 2000;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  border-radius: 999px;
+  padding: 12px 18px;
+  background: #7a9e7e;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(74, 100, 78, 0.28);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cart-fab:hover { background: #6b8e6f; transform: translateY(-1px); }
+.cart-fab-icon { font-size: 18px; line-height: 1; }
+.cart-fab-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d9645a;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
 }
 
 /* 购物车抽屉 */
@@ -546,6 +636,7 @@ onMounted(async () => {
 .checkout .ck-label { color: #5e5f4e; font-size: 13px; width: 56px; flex: none; }
 .pay-amount { color: #b0714f; font-weight: 700; font-size: 18px; }
 .fee-note { font-size: 11px; color: #9b9d84; margin-left: 6px; }
+.place-tip { margin-top: 4px; font-size: 11px; color: #9b9d84; line-height: 1.4; }
 
 /* 下单成功 */
 .done-box { text-align: center; }

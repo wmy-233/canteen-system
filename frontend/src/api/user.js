@@ -21,3 +21,18 @@ export function register(data) {
 export function registerMerchant(data) {
   return request.post('/user/register-merchant', data)
 }
+
+/** 当前用户资料 */
+export function getProfile() {
+  return request.get('/user/profile')
+}
+
+/** 更新资料（昵称/手机号） */
+export function updateProfile(data) {
+  return request.put('/user/profile', data)
+}
+
+/** 修改密码 */
+export function changePassword(data) {
+  return request.put('/user/password', data)
+}

@@ -70,7 +70,8 @@ const MENU_CONFIG = {
     { path: '/student/coupons', title: '优惠券', icon: 'Ticket' },
     { path: '/student/complaints', title: '我的投诉', icon: 'ChatDotRound' },
     { path: '/student/wallet', title: '我的钱包', icon: 'Wallet' },
-    { path: '/student/messages', title: '消息中心', icon: 'Bell' }
+    { path: '/student/messages', title: '消息中心', icon: 'Bell' },
+    { path: '/student/profile', title: '个人中心', icon: 'UserFilled' }
   ],
   '/merchant': [
     { path: '/merchant', title: '经营首页', icon: 'HomeFilled' },
@@ -78,23 +79,27 @@ const MENU_CONFIG = {
     { path: '/merchant/orders', title: '出餐看板', icon: 'List' },
     { path: '/merchant/complaints', title: '投诉处理', icon: 'ChatDotRound' },
     { path: '/merchant/stats', title: '销量统计', icon: 'TrendCharts' },
-    { path: '/merchant/messages', title: '消息中心', icon: 'Bell' }
+    { path: '/merchant/messages', title: '消息中心', icon: 'Bell' },
+    { path: '/merchant/profile', title: '个人中心', icon: 'UserFilled' }
   ],
   '/rider': [
     { path: '/rider', title: '接单大厅', icon: 'Van' },
     { path: '/rider/orders', title: '我的配送', icon: 'List' },
-    { path: '/rider/messages', title: '消息中心', icon: 'Bell' }
+    { path: '/rider/wallet', title: '我的钱包', icon: 'Wallet' },
+    { path: '/rider/messages', title: '消息中心', icon: 'Bell' },
+    { path: '/rider/profile', title: '个人中心', icon: 'UserFilled' }
   ],
   '/admin': [
     { path: '/admin', title: '总览首页', icon: 'HomeFilled' },
     { path: '/admin/users', title: '用户管理', icon: 'User' },
     { path: '/admin/merchants', title: '档口审核', icon: 'Shop' },
-    { path: '/admin/riders', title: '配送调度', icon: 'Van' },
+    { path: '/admin/riders', title: '配送员管理', icon: 'Van' },
     { path: '/admin/complaints', title: '投诉管理', icon: 'ChatDotRound' },
     { path: '/admin/coupons', title: '优惠券管理', icon: 'Ticket' },
     { path: '/admin/stats', title: '全局统计', icon: 'TrendCharts' },
     { path: '/admin/logs', title: '操作日志', icon: 'Document' },
-    { path: '/admin/messages', title: '消息中心', icon: 'Bell' }
+    { path: '/admin/messages', title: '消息中心', icon: 'Bell' },
+    { path: '/admin/profile', title: '个人中心', icon: 'UserFilled' }
   ]
 }
 
