@@ -75,6 +75,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                         .collect(Collectors.toList());
 
+                // RBAC 权限点级：user_role -> role_menu -> menu，menu_code 直接作为 authority（如 dish:add）
+                // 权限表缺失/查询异常时降级为纯角色级鉴权，绝不影响登录主流程（与 Redis 降级同一策略）
+                try {
+                    List<String> permissions = roleMapper.selectPermissionCodesByUserId(userId);
+                    permissions.stream()
+                            .filter(StringUtils::hasText)
+                            .map(SimpleGrantedAuthority::new)
+                            .forEach(authorities::add);
+                } catch (Exception e) {
+                    log.warn("权限点加载失败，降级为角色级鉴权: userId={}, err={}", userId, e.getMessage());
+                }
+
                 LoginUser loginUser = new LoginUser(userId, username, roles);
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(loginUser, null, authorities);
