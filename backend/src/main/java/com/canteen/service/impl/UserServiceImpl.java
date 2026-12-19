@@ -1,8 +1,10 @@
 package com.canteen.service.impl;
 
+import com.canteen.dto.ChangePasswordDTO;
 import com.canteen.dto.LoginRequest;
 import com.canteen.dto.RegisterMerchantRequest;
 import com.canteen.dto.RegisterRequest;
+import com.canteen.dto.UpdateProfileDTO;
 import com.canteen.entity.Canteen;
 import com.canteen.entity.Stall;
 import com.canteen.entity.User;
@@ -14,6 +16,8 @@ import com.canteen.mapper.UserMapper;
 import com.canteen.service.UserService;
 import com.canteen.util.JwtUtil;
 import com.canteen.vo.LoginResponse;
+import com.canteen.vo.UserProfileVO;
+import com.canteen.common.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -145,6 +149,61 @@ public class UserServiceImpl implements UserService {
         String role = roles.isEmpty() ? DEFAULT_ROLE : roles.get(0);
         log.info("用户登录成功: username={}, role={}", user.getUsername(), role);
         return buildLoginResponse(user, role);
+    }
+
+    @Override
+    public UserProfileVO profile() {
+        Long userId = SecurityUtil.getUserId();
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException("用户不存在");
+        }
+        List<String> roles = roleMapper.selectRoleCodesByUserId(userId);
+        String role = roles.isEmpty() ? DEFAULT_ROLE : roles.get(0);
+        UserProfileVO vo = new UserProfileVO();
+        vo.setId(user.getId());
+        vo.setUsername(user.getUsername());
+        vo.setNickname(user.getNickname());
+        vo.setPhone(user.getPhone());
+        vo.setAvatar(user.getAvatar());
+        vo.setBalance(user.getBalance());
+        vo.setRole(role);
+        return vo;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserProfileVO updateProfile(UpdateProfileDTO dto) {
+        Long userId = SecurityUtil.getUserId();
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException("用户不存在");
+        }
+        String nickname = dto.getNickname() == null ? "" : dto.getNickname().trim();
+        if (nickname.isEmpty()) {
+            throw new BizException("昵称不能为空");
+        }
+        String phone = dto.getPhone() == null ? null : dto.getPhone().trim();
+        userMapper.updateProfile(userId, nickname, phone);
+        return profile();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(ChangePasswordDTO dto) {
+        Long userId = SecurityUtil.getUserId();
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException("用户不存在");
+        }
+        if (!passwordEncoder.matches(dto.getOldPassword(), user.getPassword())) {
+            throw new BizException("原密码错误");
+        }
+        if (passwordEncoder.matches(dto.getNewPassword(), user.getPassword())) {
+            throw new BizException("新密码不能与原密码相同");
+        }
+        userMapper.updatePassword(userId, passwordEncoder.encode(dto.getNewPassword()));
+        log.info("用户修改密码成功: userId={}", userId);
     }
 
     /**

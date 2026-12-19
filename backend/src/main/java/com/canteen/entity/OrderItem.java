@@ -19,6 +19,9 @@ public class OrderItem {
     /** 菜名快照 */
     private String dishName;
 
+    /** 菜品图片（关联 dish 表查询，不落库） */
+    private String image;
+
     /** 价格快照 */
     private BigDecimal price;
 
