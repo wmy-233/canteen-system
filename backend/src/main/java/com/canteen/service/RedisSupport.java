@@ -99,4 +99,24 @@ public class RedisSupport {
             }
         }
     }
+
+    /**
+     * 简单限流（固定窗口计数，Redis 不可用时自动放行）
+     */
+    public boolean tryAcquire(String key, long limit, long windowSeconds) {
+        if (client == null) {
+            return true;
+        }
+        try {
+            org.redisson.api.RAtomicLong counter = client.getAtomicLong("rl:" + key);
+            long value = counter.incrementAndGet();
+            if (value == 1) {
+                counter.expire(windowSeconds, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            return value <= limit;
+        } catch (Exception e) {
+            log.warn("[降级] 限流异常，放行: key={}, 原因: {}", key, e.getMessage());
+            return true;
+        }
+    }
 }

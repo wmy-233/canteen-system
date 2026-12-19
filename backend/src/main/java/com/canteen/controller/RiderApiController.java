@@ -6,6 +6,7 @@ import com.canteen.common.SecurityUtil;
 import com.canteen.entity.Rider;
 import com.canteen.mapper.OrderInfoMapper;
 import com.canteen.mapper.RiderMapper;
+import com.canteen.service.RedisSupport;
 import com.canteen.service.RiderService;
 import com.canteen.vo.OrderVO;
 import com.canteen.vo.RiderVO;
@@ -20,14 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * 骑手端：自主抢单模式（/api/rider/** → ROLE_RIDER）
- *
- * 设计取舍：纯管理员派单会让管理员成为瓶颈、骑手缺乏自主性；
- * 纯抢单又可能出现冷门单无人接。因此采用「骑手抢单为主 + 管理员兜底派单」混合模式。
- * 并发安全：Redisson 分布式锁（订单维度）+ 条件更新 SQL（WHERE delivery_status=0 AND status=0）双保险，
- * 多个配送员同时接同一单时只有一人成功；Redis 不可用时自动降级，条件更新依旧零冲突。
- */
 @Tag(name = "校园配送端-接单配送（勤工助学）")
 @RestController
 @RequestMapping("/api/rider")
@@ -37,6 +30,7 @@ public class RiderApiController {
     private final RiderService riderService;
     private final RiderMapper riderMapper;
     private final OrderInfoMapper orderInfoMapper;
+    private final RedisSupport redisSupport;
 
     private Long currentRiderId() {
         Long userId = SecurityUtil.getUserId();
@@ -68,7 +62,11 @@ public class RiderApiController {
     @Operation(summary = "抢单（并发只有一人成功）")
     @PostMapping("/orders/{orderId}/grab")
     public Result<Void> grab(@PathVariable Long orderId) {
-        riderService.grab(currentRiderId(), orderId);
+        Long riderId = currentRiderId();
+        if (!redisSupport.tryAcquire("rider:grab:" + riderId, 30, 60)) {
+            throw new BizException("操作过于频繁，请稍后再试");
+        }
+        riderService.grab(riderId, orderId);
         return Result.success();
     }
 

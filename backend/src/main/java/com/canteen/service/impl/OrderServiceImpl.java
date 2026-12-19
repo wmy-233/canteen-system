@@ -215,7 +215,7 @@ public class OrderServiceImpl implements OrderService {
         if (dto.getDeliveryType() == null) {
             dto.setDeliveryType(0);
         }
-        if (dto.getDeliveryType() != 0 && dto.getDeliveryType() != 1) {
+        if (dto.getDeliveryType() != 0 && dto.getDeliveryType() != 1 && dto.getDeliveryType() != 2) {
             throw new BizException("就餐方式非法");
         }
         if (dto.getDeliveryType() == 1 && dto.getDeliveryLocation() != null

@@ -1,16 +1,23 @@
 package com.canteen.controller;
 
 import com.canteen.aspect.OpLog;
+import com.canteen.common.BizException;
 import com.canteen.common.Result;
+import com.canteen.dto.ChangePasswordDTO;
 import com.canteen.dto.LoginRequest;
 import com.canteen.dto.RegisterRequest;
+import com.canteen.dto.UpdateProfileDTO;
+import com.canteen.service.RedisSupport;
 import com.canteen.service.UserService;
 import com.canteen.vo.LoginResponse;
+import com.canteen.vo.UserProfileVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final RedisSupport redisSupport;
 
     @Operation(summary = "注册（默认 STUDENT 角色，成功即自动登录）")
     @OpLog(module = "用户", action = "注册")
@@ -44,6 +52,31 @@ public class UserController {
     @OpLog(module = "用户", action = "登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Validated @RequestBody LoginRequest request) {
+        String key = request.getUsername() == null ? "unknown" : request.getUsername().trim().toLowerCase();
+        if (!redisSupport.tryAcquire("login:" + key, 10, 60)) {
+            throw new BizException("登录尝试过于频繁，请稍后再试");
+        }
         return Result.success(userService.login(request));
+    }
+
+    @Operation(summary = "当前用户资料")
+    @GetMapping("/profile")
+    public Result<UserProfileVO> profile() {
+        return Result.success(userService.profile());
+    }
+
+    @Operation(summary = "修改当前用户资料")
+    @OpLog(module = "用户", action = "修改资料")
+    @PutMapping("/profile")
+    public Result<UserProfileVO> updateProfile(@Validated @RequestBody UpdateProfileDTO dto) {
+        return Result.success(userService.updateProfile(dto));
+    }
+
+    @Operation(summary = "修改密码")
+    @OpLog(module = "用户", action = "修改密码")
+    @PostMapping("/change-password")
+    public Result<Void> changePassword(@Validated @RequestBody ChangePasswordDTO dto) {
+        userService.changePassword(dto);
+        return Result.success();
     }
 }

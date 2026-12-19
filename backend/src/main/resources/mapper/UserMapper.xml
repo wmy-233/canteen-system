@@ -59,4 +59,17 @@
         WHERE id = #{id} AND #{amount} &gt;= 0
     </update>
 
+    <update id="updateProfile">
+        UPDATE `user`
+        SET nickname = #{nickname},
+            phone = #{phone}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE `user`
+        SET password = #{password}
+        WHERE id = #{id}
+    </update>
+
 </mapper>
