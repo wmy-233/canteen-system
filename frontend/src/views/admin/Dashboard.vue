@@ -7,7 +7,7 @@
         <p class="hero-sub">把每一个档口，都经营得更好 · {{ greeting }}</p>
         <div class="hero-btns">
           <el-button round class="hb primary" @click="$router.push('/admin/merchants')">待审核档口 →</el-button>
-          <el-button round class="hb" @click="$router.push('/admin/riders')">配送调度</el-button>
+          <el-button round class="hb" @click="$router.push('/admin/riders')">配送员管理</el-button>
         </div>
       </div>
       <div class="clock-card">

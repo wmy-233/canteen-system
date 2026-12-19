@@ -78,6 +78,8 @@ docker exec -i canteen-mysql mysql -uroot -p123456 canteen < sql/patch_enhanceme
 
 菜品图片（可选）：执行 `scripts/dish_images.sql` 给 19 道菜补本地图片路径。
 
+演示订单数据：后端启动时按当天日期自动补齐最近 30 天的**真实订单行**（`order_info` + `order_item`，仅重建 `DEMOSTAT` 前缀的演示单，学生新下的单不受影响）；运行期间每小时再检查一次，跨过 0 点会自动补上当天订单，所以答辩当天（例如 20 号、21 号）即使后端从前一天一直开着，趋势图也不会空白。管理端/商家端的近 7/14/30 天趋势、热销榜、档口排行始终有数据。正式环境可在 `backend/src/main/resources/application.yml` 把 `canteen.demo.enabled` 改为 `false`；定时任务频率可用 `canteen.demo.cron` 调整（默认 `0 5 * * * ?`）。骑手/评价等配套演示数据仍可手动执行 `sql/seed_app_demo_incremental.sql`。
+
 ### 4. 启动后端
 
 ```bash
@@ -107,7 +109,7 @@ npm run dev
 | 校园配送员 | `rider1`（在岗）/ `rider2`（停用） | 跑腿大厅抢单、送达结算 |
 | 管理员 | `admin` | 用户/档口/配送/投诉/优惠券/日志/统计 |
 
-注册接口默认创建学生；商家走「入驻申请制」生成待审核档口；管理员账号不开放注册；配送员账号由管理员在「配送调度」页创建。
+注册接口默认创建学生；商家走「入驻申请制」生成待审核档口；管理员账号不开放注册；配送员账号由管理员在「配送员管理」页创建与维护。
 
 ## 权限与接口约定
 

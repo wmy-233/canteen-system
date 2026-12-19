@@ -1,5 +1,7 @@
 -- 给 Android 演示端补数据的增量脚本（可重复执行，不 TRUNCATE、不删旧数据）
 -- 目标：统计页有近 7/30 天趋势；骑手端有待抢单、配送中、已送达和跑腿收入。
+-- 提示：近 30 天订单趋势现已由后端启动时的 DemoDataInitializer 自动按当天日期补齐；
+--       本脚本主要补充骑手单、评价、投诉、消息等配套演示数据，可按需重复执行。
 -- 推荐执行（避免 PowerShell 管道把中文变成 ?）：
 --   docker cp sql/seed_app_demo_incremental.sql canteen-mysql:/tmp/seed_app_demo_incremental.sql
 --   docker exec canteen-mysql mysql --default-character-set=utf8mb4 -uroot -p123456 canteen -e "SOURCE /tmp/seed_app_demo_incremental.sql;"

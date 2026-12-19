@@ -28,6 +28,17 @@
       <div class="kpi"><div class="kv">{{ countCancel }}</div><div class="kl">今日取消</div></div>
     </div>
 
+    <!-- 近7天经营趋势 -->
+    <el-card shadow="never" class="panel trend-panel">
+      <template #header>
+        <div class="panel-head">
+          <span>📈 近7天经营趋势</span>
+          <el-button link type="primary" @click="$router.push('/merchant/stats')">完整报表 ›</el-button>
+        </div>
+      </template>
+      <div ref="trendEl" v-loading="loading" class="mini-chart" />
+    </el-card>
+
     <!-- 最近订单 -->
     <el-card shadow="never" class="panel">
       <template #header>
@@ -61,7 +72,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import * as echarts from 'echarts'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ORDER_STATUS } from '../../api/order'
 import { orderPage, statsTrend, stallMine } from '../../api/merchant'
 import { useUserStore } from '../../stores/user'
@@ -78,6 +90,8 @@ const stallName = ref('我的档口')
 const pending = ref([])
 const todayOrders = ref([])
 const loading = ref(false)
+const trendEl = ref(null)
+let trendChart = null
 
 const countDone = computed(() => todayOrders.value.filter(o => o.status === 1).length)
 const countCancel = computed(() => todayOrders.value.filter(o => o.status === 2).length)
@@ -93,7 +107,8 @@ const statusType = (s) => ({ 0: 'warning', 1: 'success', 2: 'info' }[s] || 'info
 async function load() {
   loading.value = true
   try {
-    const today = new Date().toISOString().slice(0, 10)
+    const d = new Date()
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const [stall, p0, all] = await Promise.all([
       stallMine(),
       orderPage({ status: 0, pageNum: 1, pageSize: 50 }),
@@ -107,8 +122,52 @@ async function load() {
   }
 }
 
-void statsTrend
-onMounted(load)
+async function loadTrend() {
+  try {
+    const res = await statsTrend({ days: 7 })
+    const list = (res.data || []).slice().sort((a, b) => (a.statDate || '').localeCompare(b.statDate || ''))
+    trendChart?.setOption({
+      tooltip: { trigger: 'axis' },
+      grid: { left: 48, right: 44, top: 30, bottom: 26 },
+      legend: { data: ['营业额', '订单量'], textStyle: { color: '#9b9d84' }, top: 0 },
+      xAxis: {
+        type: 'category',
+        data: list.map(d => (d.statDate || '').slice(5) || '-'),
+        axisLabel: { color: '#9b9d84' }
+      },
+      yAxis: [
+        { type: 'value', name: '营业额', axisLabel: { color: '#9b9d84' }, splitLine: { lineStyle: { color: '#efe9e1' } } },
+        { type: 'value', name: '订单', axisLabel: { color: '#9b9d84' }, splitLine: { show: false } }
+      ],
+      series: [
+        {
+          name: '营业额', type: 'line', smooth: true, data: list.map(d => Number(d.turnover)),
+          lineStyle: { color: '#a98467', width: 3 }, itemStyle: { color: '#a98467' },
+          areaStyle: { color: 'rgba(169,132,103,0.16)' }
+        },
+        {
+          name: '订单量', type: 'bar', yAxisIndex: 1, data: list.map(d => d.orderCount),
+          itemStyle: { color: '#cfc3b5', borderRadius: [4, 4, 0, 0] }
+        }
+      ]
+    }, true)
+  } catch (e) {
+    // 趋势图只是驾驶舱的补充，接口异常时不影响订单主流程
+    console.warn('加载经营趋势失败', e)
+  }
+}
+
+function onResize() { trendChart?.resize() }
+
+onMounted(async () => {
+  trendChart = echarts.init(trendEl.value)
+  await Promise.all([load(), loadTrend()])
+  window.addEventListener('resize', onResize)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  trendChart?.dispose()
+})
 </script>
 
 <style scoped>
@@ -168,6 +227,8 @@ onMounted(load)
   box-shadow: 0 4px 16px rgba(169, 132, 103, 0.14);
 }
 .panel-head { display: flex; justify-content: space-between; align-items: center; }
+.trend-panel { margin-bottom: 16px; }
+.mini-chart { height: 230px; width: 100%; }
 .code-chip {
   font-weight: 800;
   font-size: 15px;

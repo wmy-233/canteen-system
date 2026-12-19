@@ -37,3 +37,9 @@ canteen:
     # JWT 签名密钥（HS256 要求至少 32 字节；上线/考试环境示例，勿外传都是本地开发）
     secret: canteen-system-dev-secret-key-0123456789abcdef
     expire-hours: 24
+  demo:
+    # 答辩演示：每次启动自动补齐近 30 天真实订单（写入订单表，统计接口照常查询）。
+    # 只重建 DEMOSTAT 前缀的演示单，学生新下的单不受影响；正式环境改为 false。
+    enabled: true
+    # 运行期间定时补当天缺失日期（默认每小时第 5 分钟）；测试时可改如 "0/20 * * * * ?"
+    # cron: "0 5 * * * ?"
