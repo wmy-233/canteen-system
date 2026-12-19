@@ -56,7 +56,9 @@ public class WalletServiceImpl implements WalletService {
         record.setType(1);
         record.setAmount(dto.getAmount());
         walletRecordMapper.insert(record);
-        userMapper.addBalance(userId, dto.getAmount());
+        if (userMapper.addBalance(userId, dto.getAmount()) == 0) {
+            throw new BizException("用户不存在，充值失败");
+        }
         log.info("钱包充值: userId={}, amount={}", userId, dto.getAmount());
     }
 }

@@ -3,6 +3,7 @@ package com.canteen.entity;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -39,6 +40,9 @@ public class OrderInfo {
 
     /** 取餐码（自取单） */
     private String pickupCode;
+
+    /** 取餐码所属日期（当日档口内唯一，跨天可复用） */
+    private LocalDate pickupDate;
 
     /** 0待取餐/待处理 1已完成 2已取消 */
     private Integer status;

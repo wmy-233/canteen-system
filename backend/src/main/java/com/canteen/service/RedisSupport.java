@@ -85,7 +85,8 @@ public class RedisSupport {
         RLock lock = client.getLock(lockKey);
         boolean locked = false;
         try {
-            locked = lock.tryLock(waitSeconds, TimeUnit.SECONDS);
+            // 不指定 leaseTime，启用 Redisson 看门狗自动续期，避免长事务中锁提前释放
+            locked = lock.tryLock(waitSeconds, -1, TimeUnit.SECONDS);
             if (!locked) {
                 throw new IllegalStateException("当前操作人数过多，请稍后重试");
             }

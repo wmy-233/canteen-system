@@ -120,11 +120,13 @@ CREATE TABLE IF NOT EXISTS `order_info` (
     `user_coupon_id`  BIGINT NULL COMMENT '下单核销的 user_coupon 记录ID（精确退券）',
     `batch_no`        VARCHAR(64) NULL COMMENT '批量下单批次号（跨档口原子下单）',
     `pickup_code`     VARCHAR(8) NULL COMMENT '取餐码（自取单；配送单为NULL）',
+    `pickup_date`     DATE NULL COMMENT '取餐码所属日期（保证当日档口内唯一，跨天可复用）',
     `status`          TINYINT NOT NULL DEFAULT 0 COMMENT '0待取餐 1已完成 2已取消',
     `create_time`     DATETIME DEFAULT CURRENT_TIMESTAMP,
     `update_time`     DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY `idx_user` (`user_id`),
-    KEY `idx_stall_status` (`stall_id`,`status`)
+    KEY `idx_stall_status` (`stall_id`,`status`),
+    UNIQUE KEY `uk_pickup` (`stall_id`,`pickup_date`,`pickup_code`)
 ) ENGINE=InnoDB COMMENT='订单主表';
 
 -- 订单明细表
@@ -156,7 +158,8 @@ CREATE TABLE IF NOT EXISTS `user_coupon` (
     `user_id`   BIGINT NOT NULL,
     `coupon_id` BIGINT NOT NULL,
     `used`      TINYINT NOT NULL DEFAULT 0 COMMENT '0未使用 1已使用',
-    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uk_user_coupon` (`user_id`, `coupon_id`)
 ) ENGINE=InnoDB COMMENT='用户领券';
 
 -- 评价表

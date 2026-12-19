@@ -14,6 +14,7 @@ import com.canteen.vo.UserProfileVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,9 +52,13 @@ public class UserController {
     @Operation(summary = "登录（返回 JWT token 与角色）")
     @OpLog(module = "用户", action = "登录")
     @PostMapping("/login")
-    public Result<LoginResponse> login(@Validated @RequestBody LoginRequest request) {
-        String key = request.getUsername() == null ? "unknown" : request.getUsername().trim().toLowerCase();
-        if (!redisSupport.tryAcquire("login:" + key, 10, 60)) {
+    public Result<LoginResponse> login(HttpServletRequest servletRequest,
+                                       @Validated @RequestBody LoginRequest request) {
+        String user = request.getUsername() == null ? "unknown" : request.getUsername().trim().toLowerCase();
+        // 按「IP + 用户名」限流，避免有人仅凭用户名就能锁死他人账号；成功登录也计数但阈值足够宽松
+        String ip = servletRequest.getRemoteAddr();
+        String key = ip + ":" + user;
+        if (!redisSupport.tryAcquire("login:" + key, 20, 60)) {
             throw new BizException("登录尝试过于频繁，请稍后再试");
         }
         return Result.success(userService.login(request));

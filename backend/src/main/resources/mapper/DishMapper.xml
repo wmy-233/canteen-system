@@ -22,7 +22,7 @@
             </if>
             <if test="onlyOnSale">
                 AND d.status = 1
-                AND (s.status = 1 OR s.status = 2)
+                AND s.status = 1
             </if>
         </where>
     </sql>

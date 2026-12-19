@@ -86,8 +86,11 @@ public class UserServiceImpl implements UserService {
         user.setStatus(1);
         userMapper.insert(user);
 
-        // 5. 绑定 MERCHANT 角色
+        // 5. 绑定 MERCHANT 角色（角色未初始化时直接失败，避免建出无角色账号）
         Long roleId = roleMapper.selectIdByCode(MERCHANT_ROLE);
+        if (roleId == null) {
+            throw new BizException("MERCHANT 角色未初始化，请先执行角色初始化 SQL");
+        }
         roleMapper.insertUserRole(user.getId(), roleId);
 
         // 6. 创建档口申请：状态=2 待审核
@@ -128,6 +131,9 @@ public class UserServiceImpl implements UserService {
 
         // 3. 绑定默认角色（RBAC：用户-角色关联表）
         Long roleId = roleMapper.selectIdByCode(DEFAULT_ROLE);
+        if (roleId == null) {
+            throw new BizException("STUDENT 角色未初始化，请先执行角色初始化 SQL");
+        }
         roleMapper.insertUserRole(user.getId(), roleId);
         log.info("新用户注册: username={}, role={}", user.getUsername(), DEFAULT_ROLE);
 

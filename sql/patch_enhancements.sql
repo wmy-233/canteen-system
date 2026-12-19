@@ -78,3 +78,33 @@ CREATE TABLE IF NOT EXISTS `sys_operation_log` (
     KEY `idx_oplog_time` (`create_time`),
     KEY `idx_oplog_operator` (`operator`)
 ) ENGINE=InnoDB COMMENT='AOP 操作日志（可追溯）';
+
+-- 4b) 取餐码当日档口内唯一（跨天可复用；历史订单 pickup_date 为 NULL 不参与唯一约束）
+SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order_info' AND COLUMN_NAME = 'pickup_date');
+SET @sql := IF(@col = 0,
+    'ALTER TABLE `order_info` ADD COLUMN `pickup_date` DATE NULL COMMENT ''取餐码所属日期（当日档口内唯一）'' AFTER `pickup_code`',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+UPDATE order_info SET pickup_date = DATE(create_time) WHERE pickup_date IS NULL AND pickup_code IS NOT NULL;
+SET @idx := (SELECT COUNT(*) FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order_info' AND INDEX_NAME = 'uk_pickup');
+SET @sql := IF(@idx = 0,
+    'ALTER TABLE `order_info` ADD UNIQUE KEY `uk_pickup` (`stall_id`, `pickup_date`, `pickup_code`)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 5) 用户领券：每人每券唯一，防止并发重复领取（先清历史重复再建唯一索引，可重复执行）
+DELETE uc FROM user_coupon uc
+JOIN (
+    SELECT user_id, coupon_id, MIN(id) AS keep_id
+    FROM user_coupon
+    GROUP BY user_id, coupon_id
+    HAVING COUNT(*) > 1
+) dup ON uc.user_id = dup.user_id AND uc.coupon_id = dup.coupon_id AND uc.id > dup.keep_id;
+SET @idx := (SELECT COUNT(*) FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_coupon' AND INDEX_NAME = 'uk_user_coupon');
+SET @sql := IF(@idx = 0,
+    'ALTER TABLE `user_coupon` ADD UNIQUE KEY `uk_user_coupon` (`user_id`, `coupon_id`)',
+    'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
