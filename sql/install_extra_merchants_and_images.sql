@@ -1,6 +1,6 @@
 -- ============================================================
 -- 一键补充：新增商家/档口/菜品 + 全部 56 张菜品图片路径
--- 来源：patch_extra_merchants.sql + scripts/dish_images.sql(20) + patch_extra_dish_images.sql(36)
+-- 来源：patch_extra_merchants.sql + scripts/dish-images.sql(20) + patch_extra_dish-images.sql(36)
 -- 图片文件见项目根目录 dish-images-all/ 或 backend/src/main/resources/static/img/
 -- 可重复执行：INSERT IGNORE + UPDATE 覆盖相同路径，不会重复插入
 -- ============================================================
@@ -17,7 +17,7 @@ USE canteen;
 SET NAMES utf8mb4;
 
 -- 1) 新增菜品分类（延续现有 1-5）
-INSERT IGNORE INTO dish_category (id, name, sort) VALUES
+INSERT IGNORE INTO dish-category (id, name, sort) VALUES
 (6,  '烧腊卤味', 6),
 (7,  '早餐面点', 7),
 (8,  '甜品冷饮', 8),
@@ -116,46 +116,46 @@ UPDATE dish SET image='/img/dish-19.jpg' WHERE id=19;
 UPDATE dish SET image='/img/dish-20.jpg' WHERE id=20;
 
 -- ============================================================
--- 新增 36 道菜的图片路径更新 patch_extra_dish_images.sql
--- 图片文件：backend/src/main/resources/static/img/dish_21.jpg ~ dish_56.jpg
+-- 新增 36 道菜的图片路径更新 patch_extra_dish-images.sql
+-- 图片文件：backend/src/main/resources/static/img/dish-21.jpg ~ dish-56.jpg
 -- 只更新 image 为空的新菜，带图的不覆盖；可重复执行
 -- ============================================================
 USE canteen;
 SET NAMES utf8mb4;
 
-UPDATE dish SET image='/img/dish_21.jpg' WHERE id=21 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_22.jpg' WHERE id=22 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_23.jpg' WHERE id=23 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_24.jpg' WHERE id=24 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_25.jpg' WHERE id=25 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_26.jpg' WHERE id=26 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_27.jpg' WHERE id=27 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_28.jpg' WHERE id=28 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_29.jpg' WHERE id=29 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_30.jpg' WHERE id=30 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_31.jpg' WHERE id=31 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_32.jpg' WHERE id=32 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_33.jpg' WHERE id=33 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_34.jpg' WHERE id=34 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_35.jpg' WHERE id=35 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_36.jpg' WHERE id=36 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_37.jpg' WHERE id=37 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_38.jpg' WHERE id=38 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_39.jpg' WHERE id=39 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_40.jpg' WHERE id=40 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_41.jpg' WHERE id=41 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_42.jpg' WHERE id=42 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_43.jpg' WHERE id=43 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_44.jpg' WHERE id=44 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_45.jpg' WHERE id=45 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_46.jpg' WHERE id=46 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_47.jpg' WHERE id=47 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_48.jpg' WHERE id=48 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_49.jpg' WHERE id=49 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_50.jpg' WHERE id=50 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_51.jpg' WHERE id=51 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_52.jpg' WHERE id=52 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_53.jpg' WHERE id=53 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_54.jpg' WHERE id=54 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_55.jpg' WHERE id=55 AND (image IS NULL OR image='');
-UPDATE dish SET image='/img/dish_56.jpg' WHERE id=56 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-21.jpg' WHERE id=21 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-22.jpg' WHERE id=22 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-23.jpg' WHERE id=23 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-24.jpg' WHERE id=24 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-25.jpg' WHERE id=25 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-26.jpg' WHERE id=26 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-27.jpg' WHERE id=27 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-28.jpg' WHERE id=28 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-29.jpg' WHERE id=29 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-30.jpg' WHERE id=30 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-31.jpg' WHERE id=31 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-32.jpg' WHERE id=32 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-33.jpg' WHERE id=33 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-34.jpg' WHERE id=34 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-35.jpg' WHERE id=35 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-36.jpg' WHERE id=36 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-37.jpg' WHERE id=37 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-38.jpg' WHERE id=38 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-39.jpg' WHERE id=39 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-40.jpg' WHERE id=40 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-41.jpg' WHERE id=41 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-42.jpg' WHERE id=42 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-43.jpg' WHERE id=43 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-44.jpg' WHERE id=44 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-45.jpg' WHERE id=45 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-46.jpg' WHERE id=46 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-47.jpg' WHERE id=47 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-48.jpg' WHERE id=48 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-49.jpg' WHERE id=49 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-50.jpg' WHERE id=50 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-51.jpg' WHERE id=51 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-52.jpg' WHERE id=52 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-53.jpg' WHERE id=53 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-54.jpg' WHERE id=54 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-55.jpg' WHERE id=55 AND (image IS NULL OR image='');
+UPDATE dish SET image='/img/dish-56.jpg' WHERE id=56 AND (image IS NULL OR image='');
