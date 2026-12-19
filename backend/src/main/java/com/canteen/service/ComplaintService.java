@@ -5,12 +5,10 @@ import com.canteen.common.MessageSender;
 import com.canteen.common.SecurityUtil;
 import com.canteen.entity.Complaint;
 import com.canteen.entity.OrderInfo;
-import com.canteen.entity.Rider;
 import com.canteen.entity.Stall;
 import com.canteen.entity.WalletRecord;
 import com.canteen.mapper.ComplaintMapper;
 import com.canteen.mapper.OrderInfoMapper;
-import com.canteen.mapper.RiderMapper;
 import com.canteen.mapper.StallMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +35,6 @@ public class ComplaintService {
     private final StallMapper stallMapper;
     private final com.canteen.mapper.UserMapper userMapper;
     private final com.canteen.mapper.WalletRecordMapper walletRecordMapper;
-    private final RiderMapper riderMapper;
     private final OrderTxService orderTxService;
     private final MessageSender messages;
     private final RedisSupport redisSupport;
@@ -156,18 +153,8 @@ public class ComplaintService {
                 if (orderInfoMapper.markRefunded(order.getId()) == 0) {
                     throw new BizException("订单状态已变化，退款已处理");
                 }
-                BigDecimal fee = order.getDeliveryFee() == null ? BigDecimal.ZERO : order.getDeliveryFee();
-                boolean feeSettled = order.getDeliveryType() != null && order.getDeliveryType() == 1
-                        && Integer.valueOf(2).equals(order.getDeliveryStatus());
-                if (feeSettled && fee.compareTo(BigDecimal.ZERO) > 0) {
-                    // 已结算给配送员的跑腿费：从配送员钱包冲正，学生只退菜品部分
-                    clawbackDeliveryFee(order, fee);
-                    refundAmount = order.getPayAmount() == null ? BigDecimal.ZERO
-                            : order.getPayAmount().subtract(fee).max(BigDecimal.ZERO);
-                } else {
-                    // 未送达：跑腿费仍在平台冻结，全额原路退回
-                    refundAmount = order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount();
-                }
+                // 学生全额退款：跑腿费是配送员已完成配送的劳动所得，不冲正、不扣除
+                refundAmount = order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount();
                 if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
                     if (userMapper.addBalance(c.getStudentUserId(), refundAmount) == 0) {
                         throw new BizException("退款写入失败：投诉人账号不存在");
@@ -178,6 +165,8 @@ public class ComplaintService {
                     rec.setAmount(refundAmount);
                     rec.setRefOrderNo(orderNo);
                     walletRecordMapper.insert(rec);
+                    // 退款金额由档口商家全额承担
+                    chargeMerchant(order, refundAmount);
                 }
                 // 库存/销量/券/Redis 余量统一回滚
                 orderTxService.rollbackOrderEffects(order);
@@ -204,33 +193,38 @@ public class ComplaintService {
         if (stall != null && stall.getMerchantUserId() != null) {
             messages.send(stall.getMerchantUserId(), pass ? "投诉裁定：成立" : "投诉裁定：不成立",
                     "订单 " + orderNo + " 的投诉已裁定为" + (pass ? "成立" : "不成立")
-                            + (refundAmount.compareTo(BigDecimal.ZERO) > 0 ? "，顾客退款 ¥" + refundAmount : ""),
+                            + (refundAmount.compareTo(BigDecimal.ZERO) > 0 ? "，已从你的账户扣除退款 ¥" + refundAmount : ""),
                     MessageSender.TYPE_COMPLAINT);
         }
         log.info("投诉裁定: complaintId={}, result={}, refund={}", complaintId, pass, refundAmount);
     }
 
-    /** 已结算跑腿费的冲正：配送员钱包扣回并记一笔冲正流水；余额不足只告警，不阻塞学生退款 */
-    private void clawbackDeliveryFee(OrderInfo order, BigDecimal fee) {
-        if (order.getRiderId() == null) {
+    /**
+     * 投诉退款由商家全额承担：从档口商家账户扣除退款金额。
+     * 商家余额不足时照样扣除（余额记负数=欠平台钱），保证学生退款不被阻塞；
+     * 配送员跑腿费是已完成配送的劳动所得，任何情况下都不在这里扣回。
+     */
+    private void chargeMerchant(OrderInfo order, BigDecimal amount) {
+        if (order.getStallId() == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
-        Rider rider = riderMapper.selectById(order.getRiderId());
-        if (rider == null) {
+        Stall stall = stallMapper.selectById(order.getStallId());
+        if (stall == null || stall.getMerchantUserId() == null) {
+            log.warn("退款未能找到承担方（档口/商家缺失）：order={}, amount={}", order.getOrderNo(), amount);
             return;
         }
-        int rows = userMapper.deductBalance(rider.getUserId(), fee);
-        if (rows == 0) {
-            log.warn("跑腿费冲正失败：配送员余额不足 userId={}, fee={}, order={}",
-                    rider.getUserId(), fee, order.getOrderNo());
+        if (userMapper.charge(stall.getMerchantUserId(), amount) == 0) {
+            log.warn("退款扣款失败：商家账号不存在 userId={}, order={}", stall.getMerchantUserId(), order.getOrderNo());
             return;
         }
         WalletRecord rec = new WalletRecord();
-        rec.setUserId(rider.getUserId());
-        rec.setType(5); // 跑腿收入冲正
-        rec.setAmount(fee);
+        rec.setUserId(stall.getMerchantUserId());
+        rec.setType(6); // 6退款赔付（商家承担）
+        rec.setAmount(amount);
         rec.setRefOrderNo(order.getOrderNo());
         walletRecordMapper.insert(rec);
+        log.info("商家承担退款: merchantUserId={}, amount={}, order={}",
+                stall.getMerchantUserId(), amount, order.getOrderNo());
     }
 
     // ---------------- 超时自动升级（定时器 + 管理端手动触发共用） ----------------
