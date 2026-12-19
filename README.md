@@ -127,6 +127,8 @@ npm run dev
 
 统一返回体 `{code, message, data}`；401 未登录 / 403 无权限由后端 JSON 返回，前端拦截器统一跳登录。JWT 中角色仅作兜底，鉴权时**实时查库**，禁用用户与角色变更即时生效。
 
+权限点级（RBAC 操作级）：`menu` / `role_menu` 中的权限点（`dish:add`、`dish:update`、`dish:delete`、`user:list`、`user:ban`、`stall:audit`、`coupon:grant` 等）在 JWT 过滤器中随角色一并加载为 authority，管理端/商家端的写操作接口用 `@PreAuthorize("hasAuthority('...')")` 校验；权限点在库中撤销后**下一个请求即生效**（与角色同为每次请求实时查库）。权限表缺失时自动降级为角色级鉴权，不影响登录主流程。
+
 ## 文档索引
 
 | 文档 | 内容 |

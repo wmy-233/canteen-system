@@ -13,6 +13,7 @@ import com.canteen.vo.UserAdminVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,6 +40,7 @@ public class AdminController {
     // ---------------- 用户管理 ----------------
 
     @Operation(summary = "用户列表（keyword 模糊搜账号/昵称/手机号）")
+    @PreAuthorize("hasAuthority('user:list')")
     @GetMapping("/user/page")
     public Result<PageResult<UserAdminVO>> users(
             @RequestParam(required = false) String keyword,
@@ -49,6 +51,7 @@ public class AdminController {
 
     @Operation(summary = "禁用/启用账号（禁用后登录被拒，旧 token 因角色实时查库同样失效）")
     @OpLog(module = "管理", action = "用户状态变更")
+    @PreAuthorize("hasAuthority('user:ban')")
     @PostMapping("/user/{id}/status")
     public Result<Void> userStatus(@PathVariable Long id, @Validated @RequestBody UserStatusDTO dto) {
         adminUserService.updateStatus(id, dto);
@@ -73,6 +76,7 @@ public class AdminController {
 
     @Operation(summary = "档口审核（pass=true 营业 / false 驳回停业）")
     @OpLog(module = "管理", action = "档口审核")
+    @PreAuthorize("hasAuthority('stall:audit')")
     @PostMapping("/stall/{stallId}/audit")
     public Result<Void> audit(@PathVariable Long stallId, @Validated @RequestBody StallAuditDTO dto) {
         stallService.audit(stallId, dto);

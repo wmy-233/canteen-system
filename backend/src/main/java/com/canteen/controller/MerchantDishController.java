@@ -9,6 +9,7 @@ import com.canteen.vo.DishVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,6 +44,7 @@ public class MerchantDishController {
     }
 
     @Operation(summary = "新增/修改菜品（修改传 id；仅本档口）")
+    @PreAuthorize("hasAnyAuthority('dish:add', 'dish:update')")
     @PostMapping("/save")
     public Result<Void> save(@Validated @RequestBody DishSaveDTO dto) {
         dishService.save(SecurityUtil.getUserId(), dto);
@@ -50,6 +52,7 @@ public class MerchantDishController {
     }
 
     @Operation(summary = "上下架（status 0下架 1上架）")
+    @PreAuthorize("hasAuthority('dish:update')")
     @PutMapping("/{id}/status/{status}")
     public Result<Void> changeStatus(@PathVariable Long id, @PathVariable Integer status) {
         dishService.changeSaleStatus(SecurityUtil.getUserId(), id, status);
@@ -57,6 +60,7 @@ public class MerchantDishController {
     }
 
     @Operation(summary = "删除菜品（仅本档口）")
+    @PreAuthorize("hasAuthority('dish:delete')")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         dishService.delete(SecurityUtil.getUserId(), id);

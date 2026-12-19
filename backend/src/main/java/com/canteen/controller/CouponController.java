@@ -9,6 +9,7 @@ import com.canteen.vo.CouponVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,6 +55,7 @@ public class CouponController {
 
     @Operation(summary = "管理端：投放新券")
     @OpLog(module = "优惠券", action = "投放")
+    @PreAuthorize("hasAuthority('coupon:grant')")
     @PostMapping("/admin/coupon")
     public Result<Void> grant(@Validated @RequestBody CouponGrantDTO dto) {
         couponService.grant(dto);
