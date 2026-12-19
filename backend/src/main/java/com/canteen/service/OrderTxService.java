@@ -134,7 +134,8 @@ public class OrderTxService {
             if (quantity < 1 || quantity > 99) {
                 throw new BizException("下单数量非法，落库已中止");
             }
-            if (dish.getDailyStock() != null && dish.getDailyStock() > 0) {
+            boolean limited = dish.getIsLimited() != null && dish.getIsLimited() == 1;
+            if (limited) {
                 int rows = dishMapper.decreaseStockConditional(dish.getId(), quantity);
                 if (rows == 0) {
                     throw new com.canteen.common.BizException("《" + dish.getName() + "》已售罄");
@@ -160,6 +161,7 @@ public class OrderTxService {
         String location = dto.getDeliveryLocation() == null ? "" : dto.getDeliveryLocation().trim();
         order.setDeliveryLocation(delivery ? (location.isEmpty() ? "校内指定地点" : location) : null);
         order.setPickupCode(delivery ? null : uniquePickupCode(stallId));
+        order.setPickupDate(delivery ? null : java.time.LocalDate.now());
         orderInfoMapper.insert(order);
 
         // 3. 明细快照 + 是否限量标记（退款时据此精确补库存）
@@ -171,7 +173,7 @@ public class OrderTxService {
             item.setDishName(dish.getName());
             item.setPrice(dish.getPrice());
             item.setQuantity(quantityOf(dto, dish.getId()));
-            item.setLimited(dish.getDailyStock() != null && dish.getDailyStock() > 0 ? 1 : 0);
+            item.setLimited(dish.getIsLimited() != null && dish.getIsLimited() == 1 ? 1 : 0);
             items.add(item);
         }
         orderItemMapper.insertBatch(items);
@@ -297,7 +299,7 @@ public class OrderTxService {
 
     private String buildOrderNo() {
         return "CT" + LocalDateTime.now().format(NO_FORMATTER)
-                + String.format("%04d", RANDOM.nextInt(10000));
+                + String.format("%06d", RANDOM.nextInt(1000000));
     }
 
     /** 取餐码：4 位数字，当日档口内唯一；万一冲突就重试 */

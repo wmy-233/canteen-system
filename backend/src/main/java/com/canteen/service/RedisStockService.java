@@ -15,7 +15,7 @@ import java.time.LocalTime;
  * Redis 库存预减/回滚（A5 防超卖第一重，软依赖）
  *
  * 口径：
- *   1. 仅限量菜（daily_stock &gt; 0）参与预减，key 全局唯一 dish:stock:{id}
+ *   1. 仅限量菜（is_limited=1，卖完后 daily_stock=0 仍参与）参与预减，key 全局唯一 dish:stock:{id}
  *   2. key 不存在时用数据库当日余量初始化（trySet 仅在缺失时生效，天然幂等）
  *   3. 预减后 &lt; 0 视为已抢完并立即回滚本次预减
  *   4. 到期时间设到次日凌晨 0 点，跨天自动重置，与“每日限量”口径一致
@@ -41,12 +41,12 @@ public class RedisStockService {
         }
         try {
             RAtomicLong stock = atomicLong(KEY_PREFIX + dishId);
-            // key 缺失时以数据库当日余量初始化（微弱的 check-then-set 竞态仅影响预减灵敏度，不产生超卖——
-            // 分了三层防线的 DB 条件更新始终是最终闸门）
+            // key 缺失时以数据库当日余量初始化；compareAndSet 只有一个请求能成功，避免并发覆盖导致余量虚高
             if (!stock.isExists()) {
                 Integer dbStock = dishMapper.selectDailyStock(dishId);
-                stock.set(dbStock == null ? 0 : dbStock.longValue());
-                expireAtNextMidnight(stock);
+                if (stock.compareAndSet(0, dbStock == null ? 0 : dbStock.longValue())) {
+                    expireAtNextMidnight(stock);
+                }
             }
             long left = stock.decrementAndGet();
             if (left < 0) {

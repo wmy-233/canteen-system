@@ -238,9 +238,13 @@ public class OrderServiceImpl implements OrderService {
             if (!dish.getStallId().equals(stallId)) {
                 throw new BizException("跨档口商品不能一起下单，请分开提交");
             }
-            if (dish.getDailyStock() != null && dish.getDailyStock() > 0
-                    && quantityOf(dto, dish.getId()) > dish.getDailyStock()) {
-                throw new BizException("《" + dish.getName() + "》库存不足");
+            // 限量菜以 is_limited 为准：卖完后 daily_stock=0 但仍是限量菜，必须拦截
+            if (isLimited(dish)) {
+                int stock = dish.getDailyStock() == null ? 0 : dish.getDailyStock();
+                if (quantityOf(dto, dish.getId()) > stock) {
+                    throw new BizException(stock <= 0 ? "《" + dish.getName() + "》已售罄"
+                            : "《" + dish.getName() + "》库存不足");
+                }
             }
         }
         Stall stall = stallMapper.selectById(stallId);
@@ -390,12 +394,17 @@ public class OrderServiceImpl implements OrderService {
 
     // ---------------- internal ----------------
 
+    /** 限量菜判定：以 is_limited=1 为准，max(daily_stock,0) 为剩余量（卖完后仍走条件更新，natural 0 拦截） */
+    private boolean isLimited(DishVO dish) {
+        return dish.getIsLimited() != null && dish.getIsLimited() == 1;
+    }
+
     private List<Dish> limitedDishes(List<DishVO> dishes) {
-        return dishes.stream().filter(d -> d.getDailyStock() != null && d.getDailyStock() > 0)
+        return dishes.stream().filter(this::isLimited)
                 .map(d -> {
                     Dish e = new Dish();
                     e.setId(d.getId());
-                    e.setDailyStock(d.getDailyStock());
+                    e.setDailyStock(d.getDailyStock() == null ? 0 : d.getDailyStock());
                     return e;
                 }).collect(Collectors.toList());
     }

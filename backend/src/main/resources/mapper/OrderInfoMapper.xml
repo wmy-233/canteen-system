@@ -32,15 +32,15 @@
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO order_info
             (order_no, user_id, stall_id, total_amount, discount_amount, pay_amount, delivery_fee,
-             user_coupon_id, batch_no, pickup_code, status, delivery_type, rider_id, delivery_status, delivery_location)
+             user_coupon_id, batch_no, pickup_code, pickup_date, status, delivery_type, rider_id, delivery_status, delivery_location)
         VALUES
             (#{orderNo}, #{userId}, #{stallId}, #{totalAmount}, #{discountAmount}, #{payAmount}, #{deliveryFee},
-             #{userCouponId}, #{batchNo}, #{pickupCode}, #{status}, #{deliveryType}, #{riderId}, #{deliveryStatus}, #{deliveryLocation})
+             #{userCouponId}, #{batchNo}, #{pickupCode}, #{pickupDate}, #{status}, #{deliveryType}, #{riderId}, #{deliveryStatus}, #{deliveryLocation})
     </insert>
 
     <select id="selectById" resultType="com.canteen.entity.OrderInfo">
         SELECT id, order_no, user_id, stall_id, total_amount, discount_amount, pay_amount, delivery_fee,
-               user_coupon_id, batch_no, pickup_code, status, delivery_type, rider_id, delivery_status, delivery_location,
+               user_coupon_id, batch_no, pickup_code, pickup_date, status, delivery_type, rider_id, delivery_status, delivery_location,
                create_time, update_time
         FROM order_info
         WHERE id = #{id}
@@ -111,10 +111,14 @@
         WHERE id = #{id} AND delivery_status = 1 AND status = 0
     </update>
 
-    <!-- 投诉成立退款：置为已退款，未送达配送单同步置为 3已取消，防止重复退款/重复指派 -->
+    <!-- 投诉成立退款：置为已退款，未送达配送单同步置为 3已取消并清空骑手，防止重复退款/重复指派/残留在骑手列表 -->
     <update id="markRefunded">
         UPDATE order_info
         SET status = 2,
+            rider_id = CASE
+                WHEN delivery_type = 1 AND delivery_status &lt; 2 THEN NULL
+                ELSE rider_id
+            END,
             delivery_status = CASE
                 WHEN delivery_type = 1 AND delivery_status &lt; 2 THEN 3
                 ELSE delivery_status
