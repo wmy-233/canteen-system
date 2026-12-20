@@ -1,7 +1,22 @@
 -- ============================================================
--- 智慧校园食堂点餐系统 数据库初始化脚本 v0.1
+-- 智慧校园食堂点餐系统 数据库结构脚本 schema.sql（全量合并版 v0.2）
 -- 引擎统一 InnoDB，字符集 utf8mb4
--- 执行方式：内部使用 Navicat/DataGrip 执行本文件即可（schema.sql + init_data.sql）
+-- 说明：原 6 个 SQL 文件已合并为两个全量脚本，只需按顺序执行两步：
+--   1) sql/schema.sql（本文件：建库 + 20 张表 + 4 个角色）
+--   2) sql/init_data.sql（全量演示数据 + 56 张菜品图片路径，可反复执行重置）
+-- docker compose up -d 首次启动会自动按 01-schema.sql → 02-init_data.sql 执行
+-- 已有旧库/旧数据卷请先重建（DROP DATABASE canteen; 或 docker compose down -v）；
+-- 本文件使用 CREATE TABLE IF NOT EXISTS，不会给已存在的旧表补列
+--
+-- 本文件已包含原 patch_message_complaint / patch_rider / patch_enhancements 的全部结构：
+--   · sys_message（站内消息）、complaint（投诉工单，含 escalated）、rider（骑手档案）、
+--     sys_operation_log（AOP 操作日志）
+--   · order_info 配送四列：delivery_type（0自取 1配送 2堂食）/ rider_id / delivery_status / delivery_location，
+--     以及 delivery_fee / user_coupon_id / batch_no / pickup_code(NULL) / pickup_date / uk_pickup
+--   · dish.is_limited、order_item.limited、user_coupon.uk_user_coupon、user_coupon_id 等
+--   · RIDER 角色（角色权限点在 sql/init_data.sql 初始化）
+-- 另已并入 origin/main 后续 patch_merchant_accept.sql 的 order_info.merchant_status 列
+-- （0待接单 1已接单备餐中 2已出餐待抢单，默认2；自取/堂食恒为2）
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS canteen DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
@@ -26,7 +41,7 @@ CREATE TABLE IF NOT EXISTS `user` (
 -- 角色表（RBAC）
 CREATE TABLE IF NOT EXISTS `role` (
     `id`        BIGINT PRIMARY KEY AUTO_INCREMENT,
-    `role_code` VARCHAR(30)  NOT NULL UNIQUE COMMENT 'ADMIN/MERCHANT/STUDENT',
+    `role_code` VARCHAR(30)  NOT NULL UNIQUE COMMENT 'ADMIN/MERCHANT/STUDENT/RIDER',
     `role_name` VARCHAR(50)  NOT NULL COMMENT '角色名称'
 ) ENGINE=InnoDB COMMENT='角色表';
 
@@ -107,23 +122,30 @@ CREATE TABLE IF NOT EXISTS `cart_item` (
     UNIQUE KEY `uk_user_dish` (`user_id`,`dish_id`)
 ) ENGINE=InnoDB COMMENT='购物车';
 
--- 订单主表
+-- 订单主表（全量结构：已含原 patch_rider / patch_enhancements 的配送、跑腿费、批量、取餐码唯一等列与索引）
+-- 就餐方式 delivery_type：0自取 1配送 2堂食；堂食复用自取单的取餐码/核销流程，跑腿费为 0，不改表结构
+-- 配送单 pickup_code / pickup_date 为 NULL，rider_id / delivery_status / delivery_location 仅配送单使用
 CREATE TABLE IF NOT EXISTS `order_info` (
-    `id`              BIGINT PRIMARY KEY AUTO_INCREMENT,
-    `order_no`        VARCHAR(32) NOT NULL UNIQUE COMMENT '订单号',
-    `user_id`         BIGINT NOT NULL,
-    `stall_id`        BIGINT NOT NULL COMMENT '档口',
-    `total_amount`    DECIMAL(10,2) NOT NULL COMMENT '总金额',
-    `discount_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '优惠金额',
-    `pay_amount`      DECIMAL(10,2) NOT NULL COMMENT '实付金额（含跑腿费）',
-    `delivery_fee`    DECIMAL(8,2) NOT NULL DEFAULT 0.00 COMMENT '跑腿费（担保交易：送达后结算给配送员）',
-    `user_coupon_id`  BIGINT NULL COMMENT '下单核销的 user_coupon 记录ID（精确退券）',
-    `batch_no`        VARCHAR(64) NULL COMMENT '批量下单批次号（跨档口原子下单）',
-    `pickup_code`     VARCHAR(8) NULL COMMENT '取餐码（自取单；配送单为NULL）',
-    `pickup_date`     DATE NULL COMMENT '取餐码所属日期（保证当日档口内唯一，跨天可复用）',
-    `status`          TINYINT NOT NULL DEFAULT 0 COMMENT '0待取餐 1已完成 2已取消',
-    `create_time`     DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `update_time`     DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `id`                BIGINT PRIMARY KEY AUTO_INCREMENT,
+    `order_no`          VARCHAR(32) NOT NULL UNIQUE COMMENT '订单号',
+    `user_id`           BIGINT NOT NULL,
+    `stall_id`          BIGINT NOT NULL COMMENT '档口',
+    `total_amount`      DECIMAL(10,2) NOT NULL COMMENT '总金额',
+    `discount_amount`   DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '优惠金额',
+    `pay_amount`        DECIMAL(10,2) NOT NULL COMMENT '实付金额（含跑腿费）',
+    `delivery_fee`      DECIMAL(8,2) NOT NULL DEFAULT 0.00 COMMENT '跑腿费（担保交易：送达后结算给配送员）',
+    `user_coupon_id`    BIGINT NULL COMMENT '下单核销的 user_coupon 记录ID（精确退券）',
+    `batch_no`          VARCHAR(64) NULL COMMENT '批量下单批次号（跨档口原子下单）',
+    `pickup_code`       VARCHAR(8) NULL COMMENT '取餐码（自取/堂食单；配送单为NULL）',
+    `pickup_date`       DATE NULL COMMENT '取餐码所属日期（保证当日档口内唯一，跨天可复用）',
+    `delivery_type`     TINYINT NOT NULL DEFAULT 0 COMMENT '0自取 1配送 2堂食',
+    `rider_id`          BIGINT NULL COMMENT '配送骑手(自取/堂食单为NULL)',
+    `delivery_status`   TINYINT NULL COMMENT '0未分配 1配送中 2已送达(自取/堂食单为NULL)',
+    `delivery_location` VARCHAR(100) NULL COMMENT '校内送达地点(宿舍楼/图书馆/教学楼等，配送单专用)',
+    `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '0待取餐 1已完成 2已取消',
+    `merchant_status`   TINYINT NOT NULL DEFAULT 2 COMMENT '配送单商家备餐：0待接单 1已接单备餐中 2已出餐待抢单（自取/堂食恒为2，已并入原 patch_merchant_accept.sql）',
+    `create_time`       DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `update_time`       DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY `idx_user` (`user_id`),
     KEY `idx_stall_status` (`stall_id`,`status`),
     UNIQUE KEY `uk_pickup` (`stall_id`,`pickup_date`,`pickup_code`)
@@ -152,7 +174,7 @@ CREATE TABLE IF NOT EXISTS `coupon` (
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB COMMENT='优惠券';
 
--- 用户领券
+-- 用户领券（每人每券唯一：防并发重复领取）
 CREATE TABLE IF NOT EXISTS `user_coupon` (
     `id`        BIGINT PRIMARY KEY AUTO_INCREMENT,
     `user_id`   BIGINT NOT NULL,
@@ -183,8 +205,73 @@ CREATE TABLE IF NOT EXISTS `wallet_record` (
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB COMMENT='钱包流水';
 
+-- 站内消息（原 patch_message_complaint：四端铃铛消息中心）
+-- type: 0系统 1订单 2入驻 3投诉 4配送；is_read: 0未读 1已读
+CREATE TABLE IF NOT EXISTS `sys_message` (
+    `id`          BIGINT PRIMARY KEY AUTO_INCREMENT,
+    `user_id`     BIGINT NOT NULL COMMENT '接收人 user.id',
+    `title`       VARCHAR(60)  NOT NULL COMMENT '消息标题',
+    `content`     VARCHAR(300) NOT NULL COMMENT '消息正文',
+    `type`        TINYINT NOT NULL DEFAULT 0 COMMENT '0系统 1订单 2入驻 3投诉 4配送',
+    `is_read`     TINYINT NOT NULL DEFAULT 0 COMMENT '0未读 1已读',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_msg_user` (`user_id`, `is_read`)
+) ENGINE=InnoDB COMMENT='站内消息';
+
+-- 投诉工单（原 patch_message_complaint + patch_enhancements 的 escalated 列）
+-- 状态机：0待处理 →(商家回应)→ 1已回应 →(管理员裁定)→ 2已裁定
+-- result: 1投诉成立 0投诉不成立；refund_amount: 裁定成立时的退款金额（>0 时走钱包退给学生，写退款流水）
+-- escalated: 是否因商家超时未回应升级给管理员（定时任务或手动触发）
+CREATE TABLE IF NOT EXISTS `complaint` (
+    `id`             BIGINT PRIMARY KEY AUTO_INCREMENT,
+    `order_id`       BIGINT NOT NULL COMMENT '关联订单 order_info.id',
+    `student_user_id` BIGINT NOT NULL COMMENT '投诉人',
+    `stall_id`       BIGINT NOT NULL COMMENT '被投诉档口',
+    `type`           TINYINT NOT NULL COMMENT '1菜品质量 2漏发缺件 3配送问题 4服务态度',
+    `content`        VARCHAR(300) NOT NULL COMMENT '投诉内容',
+    `status`         TINYINT NOT NULL DEFAULT 0 COMMENT '0待处理 1商家已回应 2已裁定',
+    `escalated`      TINYINT NOT NULL DEFAULT 0 COMMENT '是否因商家超时未回应升级给管理员',
+    `reply`          VARCHAR(300) COMMENT '商家回应说明',
+    `reply_time`     DATETIME COMMENT '回应时间',
+    `verdict`        VARCHAR(300) COMMENT '管理员裁定说明',
+    `result`         TINYINT COMMENT '1成立 0不成立',
+    `refund_amount`  DECIMAL(8,2) NOT NULL DEFAULT 0.00 COMMENT '裁定退款金额',
+    `admin_id`       BIGINT COMMENT '裁定管理员',
+    `create_time`    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `update_time`    DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_cmpl_order` (`order_id`),
+    KEY `idx_cmpl_stall` (`stall_id`, `status`)
+) ENGINE=InnoDB COMMENT='投诉工单';
+
+-- 骑手档案（原 patch_rider：管理员端维护的校园配送员档案，绑定 user 登录账号）
+CREATE TABLE IF NOT EXISTS `rider` (
+    `id`          BIGINT PRIMARY KEY AUTO_INCREMENT,
+    `user_id`     BIGINT NOT NULL COMMENT '绑定的登录账号(user表)',
+    `name`        VARCHAR(30) NOT NULL COMMENT '骑手姓名',
+    `phone`       VARCHAR(20) COMMENT '手机号',
+    `status`      TINYINT NOT NULL DEFAULT 1 COMMENT '0停用 1在岗',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB COMMENT='骑手表';
+
+-- AOP 操作日志（原 patch_enhancements：可追溯）
+CREATE TABLE IF NOT EXISTS `sys_operation_log` (
+    `id`          BIGINT PRIMARY KEY AUTO_INCREMENT,
+    `operator`    VARCHAR(64)  NOT NULL DEFAULT '匿名' COMMENT '操作人账号',
+    `module`      VARCHAR(64)  NOT NULL COMMENT '业务模块',
+    `action`      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '操作名',
+    `method`      VARCHAR(200) NOT NULL DEFAULT '' COMMENT '方法签名',
+    `params`      VARCHAR(500) NOT NULL DEFAULT '' COMMENT '参数（截断）',
+    `cost_ms`     INT NOT NULL DEFAULT 0 COMMENT '耗时毫秒',
+    `success`     TINYINT NOT NULL DEFAULT 1 COMMENT '1成功 0失败',
+    `error`       VARCHAR(300) NOT NULL DEFAULT '',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_oplog_time` (`create_time`),
+    KEY `idx_oplog_operator` (`operator`)
+) ENGINE=InnoDB COMMENT='AOP 操作日志（可追溯）';
+
 -- ============================================================
--- 初始演示数据（答辩演示用三角色账号，密码统一 123456 的 BCrypt，需注意替换）
+-- 初始角色（原 schema 三角色 + patch_rider 的 RIDER 角色）
+-- 演示账号/食堂档口/菜品/权限/优惠券/骑手/配送单等全量数据见 sql/init_data.sql（可反复重置）
 -- ============================================================
-INSERT INTO `role` (`role_code`,`role_name`) VALUES ('ADMIN','管理员'),('MERCHANT','档口商家'),('STUDENT','学生');
--- 演示账号/食堂档口/菜品/权限/优惠券等初始数据见 sql/init_data.sql（组员 C 维护，可反复重置）
+INSERT IGNORE INTO `role` (`role_code`,`role_name`) VALUES
+('ADMIN','管理员'),('MERCHANT','档口商家'),('STUDENT','学生'),('RIDER','校园配送员');
